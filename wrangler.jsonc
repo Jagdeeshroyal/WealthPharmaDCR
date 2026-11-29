@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wealth-pharma-dcr",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "wealth-pharma-dcr" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wealth-pharma-dcr",
+      // No database_id: wrangler creates the database on first deploy. The worker creates the tables (lib/db.ts).
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Daily DCR compliance job: 03:30 UTC = 09:00 IST
+  "triggers": { "crons": ["30 3 * * *"] },
+  "vars": {
+    "APP_TZ": "Asia/Kolkata",
+    "APP_URL": "https://wealth-pharma-dcr.example.workers.dev",
+    "MAIL_FROM": "Wealth Pharma DCR <no-reply@wealthpharma.example>"
+  }
+  // Secrets (npx wrangler secret put <NAME>): RESEND_API_KEY, CRON_SECRET
+}

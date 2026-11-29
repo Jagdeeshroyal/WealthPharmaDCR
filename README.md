@@ -1,0 +1,44 @@
+# Wealth Pharma DCR
+
+Daily Call Record (DCR), leave plans and manager approvals. Next.js 15 on Cloudflare Workers via [OpenNext](https://opennext.js.org/cloudflare), Cloudflare D1 database, Resend for email. UI uses `app/theme.css`.
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env.local
+npm run db:migrate:local     # create tables + admin in the local D1 (.wrangler/state)
+npm run db:seed:local        # optional demo data
+npm run dev                  # http://localhost:3000
+```
+
+Logins:
+- Manager: `admin@wealthpharma.example` / `ChangeMe123`
+- Demo employees (password `Employee123`): `ravi@…` (regular), `suresh@…` (9 days overdue → reminder), `anil@…` (16 days → blocked). All `@wealthpharma.example`.
+
+Run the daily check manually: `npm run cron:local`. Without `RESEND_API_KEY`, emails are only logged (console + `email_log` table).
+
+Don't run `npm run build`/`preview` while `npm run dev` is running — they share `.next`.
+
+## Deploy to Cloudflare
+
+```bash
+npx wrangler login
+npx wrangler secret put CRON_SECRET             # any random string
+npx wrangler secret put RESEND_API_KEY          # optional, enables real email
+npm run deploy
+```
+
+The D1 database is created on the first deploy, and the worker creates the tables on its first request (`migrations/*.sql`, bundled by `scripts/gen-migrations.mjs`).
+
+Set `APP_URL` and `MAIL_FROM` in `wrangler.jsonc` → `vars` (the sender domain must be verified in Resend). The daily job runs from the cron trigger in `wrangler.jsonc` (09:00 IST).
+
+## Rules
+
+- **DCR**: pick date (today or up to 7 days back, once per date) and one of the employee's towns; only approved doctors of that town are listed; minimum 6 doctors; Targeted Sale and Confirmed Sale per row, Reason optional. Success shows the "Saved" popup.
+- **Reports**: last 3 months. Managers see everyone reporting to them (directly or indirectly).
+- **Leave**: emailed to the manager with the employee in CC; the manager approves/rejects (emailed back). Approved leave days count as activity for DCR compliance.
+- **Team** (managers): add members, assign towns (an employee with no towns assigned sees all towns), unblock with a reason.
+- **Manage → Doctors** (header link, kept out of the daily tabs): added by employees → pending until their manager approves; added by managers → approved immediately.
+- **Manage → Towns**: managers only (town, district, state, pincode, distance).
+- **Compliance** (daily cron → `/api/cron`): 7+ days without a DCR → daily reminder email; 14 days → DCR tab blocked (employee + manager emailed). Only a manager can unblock; the count restarts from the unblock date.

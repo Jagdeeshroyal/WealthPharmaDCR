@@ -1,0 +1,23 @@
+'use client';
+
+import { useActionState } from 'react';
+import { login } from '../actions';
+import PasswordInput from '../PasswordInput';
+
+export default function LoginForm() {
+  const [state, action, pending] = useActionState(login, null);
+  return (
+    <form action={action} className="stack" style={{ gap: 16 }}>
+      <div className="field">
+        <label htmlFor="email">Email</label>
+        <input id="email" name="email" type="email" className="wp-input" required autoComplete="username" />
+      </div>
+      <div className="field">
+        <label htmlFor="password">Password</label>
+        <PasswordInput id="password" name="password" required autoComplete="current-password" />
+      </div>
+      {state && !state.ok && <div className="wp-error">{state.error}</div>}
+      <button className="wp-button" disabled={pending}>{pending ? 'SIGNING IN…' : 'SIGN IN'}</button>
+    </form>
+  );
+}

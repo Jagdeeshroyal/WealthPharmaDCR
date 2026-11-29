@@ -1,0 +1,66 @@
+import { requireManager } from '@/lib/auth';
+import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/compliance';
+import { all, inList, subordinateIds, type User } from '@/lib/db';
+import { fmtDate } from '@/lib/dates';
+import AddUserForm from './AddUserForm';
+import AssignTowns from './AssignTowns';
+import UnblockButton from './UnblockButton';
+
+export default async function TeamPage() {
+  const me = await requireManager();
+  const ids = await subordinateIds(me.id);
+  const p = inList(ids.length);
+  const [members, towns, assignments, log] = ids.length
+    ? await Promise.all([
+        all<User & { manager_name: string }>(`SELECT u.*, m.name AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id WHERE u.id IN (${p}) ORDER BY u.name`, ...ids),
+        all<{ id: number; name: string; district: string }>('SELECT id, name, district FROM towns ORDER BY name'),
+        all<{ user_id: number; town_id: number; name: string }>(`SELECT ut.user_id, ut.town_id, t.name FROM user_towns ut JOIN towns t ON t.id = ut.town_id WHERE ut.user_id IN (${p}) ORDER BY t.name`, ...ids),
+        all<{ id: number; emp: string; mgr: string; reason: string; created_at: string }>(`SELECT l.*, u.name AS emp, m.name AS mgr FROM unblock_log l JOIN users u ON u.id = l.user_id JOIN users m ON m.id = l.manager_id WHERE l.user_id IN (${p}) ORDER BY l.id DESC LIMIT 20`, ...ids),
+      ])
+    : [[], [], [], []];
+  const rows = await Promise.all(members.map(async (u) => ({ u, s: await evaluateUser(u), towns: assignments.filter((a) => a.user_id === u.id) })));
+
+  return (
+    <div className="stack">
+      <div className="page-head"><h1>Team</h1><p>Reminders are emailed after {REMIND_AFTER_DAYS} days without a DCR; DCR is blocked after {BLOCK_AFTER_DAYS} days.</p></div>
+
+      <section>
+        <h2>Team members ({members.length})</h2>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Reports to</th><th>Towns</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={9} className="empty">No team members yet.</td></tr>}
+              {rows.map(({ u, s, towns: ut }) => (
+                <tr key={u.id}>
+                  <td>{u.name}</td><td>{u.email}</td><td>{u.role === 'MANAGER' ? 'Manager' : 'Employee'}</td><td>{u.manager_name}</td>
+                  <td className="small">
+                    {ut.length ? ut.map((t) => t.name).join(', ') : <span className="muted">All towns</span>}
+                    <AssignTowns userId={u.id} name={u.name} towns={towns} selected={ut.map((t) => t.town_id)} />
+                  </td>
+                  <td>{fmtDate(s.lastActivity)}</td><td className="num">{s.daysMissing}</td>
+                  <td>{s.blocked ? <span className="badge BLOCKED">BLOCKED</span> : s.daysMissing >= REMIND_AFTER_DAYS ? <span className="badge PENDING">OVERDUE</span> : <span className="badge OK">OK</span>}</td>
+                  <td>{s.blocked && <UnblockButton userId={u.id} name={u.name} />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="wp-card"><h2>Add team member</h2><AddUserForm /></section>
+
+      {log.length > 0 && (
+        <section>
+          <h2>Unblock history</h2>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Employee</th><th>Unblocked by</th><th>Reason</th></tr></thead>
+              <tbody>{log.map((l) => <tr key={l.id}><td>{l.created_at}</td><td>{l.emp}</td><td>{l.mgr}</td><td>{l.reason}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
