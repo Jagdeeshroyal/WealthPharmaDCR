@@ -3,12 +3,15 @@ import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/complia
 import { all, inList, subordinateIds, type User } from '@/lib/db';
 import { fmtDate, ymd } from '@/lib/dates';
 import { leaveBalances } from '@/lib/leaveBalance';
-import { roleLabel } from '@/lib/constants';
+import { DESIGNATIONS, levelOf, roleLabel } from '@/lib/constants';
 import AddUserForm from './AddUserForm';
 import AssignTowns from './AssignTowns';
 import JoiningDate from './JoiningDate';
 import UnblockButton from './UnblockButton';
 import ResetPasswordButton from './ResetPasswordButton';
+import PositionEdit from './PositionEdit';
+import MarkLeftButton from './MarkLeftButton';
+import type { ManagerOption, RoleOption } from './hierarchy';
 
 export default async function TeamPage() {
   const me = await requireManager();
@@ -16,13 +19,18 @@ export default async function TeamPage() {
   const p = inList(ids.length);
   const [members, towns, assignments, log] = ids.length
     ? await Promise.all([
-        all<User & { manager_name: string }>(`SELECT u.*, m.name AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id WHERE u.id IN (${p}) ORDER BY u.name`, ...ids),
+        all<User & { manager_name: string }>(`SELECT u.*, m.name AS manager_name FROM users u LEFT JOIN users m ON m.id = u.manager_id WHERE u.id IN (${p}) AND u.active = 1 ORDER BY u.name`, ...ids),
         all<{ id: number; name: string; district: string }>('SELECT id, name, district FROM towns ORDER BY name'),
         all<{ user_id: number; town_id: number; name: string }>(`SELECT ut.user_id, ut.town_id, t.name FROM user_towns ut JOIN towns t ON t.id = ut.town_id WHERE ut.user_id IN (${p}) ORDER BY t.name`, ...ids),
         all<{ id: number; emp: string; mgr: string; reason: string; created_at: string }>(`SELECT l.*, u.name AS emp, m.name AS mgr FROM unblock_log l JOIN users u ON u.id = l.user_id JOIN users m ON m.id = l.manager_id WHERE l.user_id IN (${p}) ORDER BY l.id DESC LIMIT 20`, ...ids),
       ])
     : [[], [], [], []];
   const today = ymd(), year = +today.slice(0, 4);
+  const myLevel = levelOf(me);
+  const roles: RoleOption[] = DESIGNATIONS.filter((d) => d.level < myLevel).map(({ key, label, level }) => ({ key, label, level }));
+  const managers: ManagerOption[] = [me, ...members].map((u) => ({ id: u.id, name: u.id === me.id ? `${u.name} (you)` : u.name, roleLabel: roleLabel(u), level: levelOf(u) }))
+    .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  const below = (id: number): number[] => members.filter((m) => m.manager_id === id).flatMap((m) => [m.id, ...below(m.id)]);
   const rows = await Promise.all(members.map(async (u) => ({ u, s: await evaluateUser(u), bal: await leaveBalances(u.id, u.joining_date, year), towns: assignments.filter((a) => a.user_id === u.id) })));
 
   return (
@@ -38,7 +46,7 @@ export default async function TeamPage() {
               {rows.length === 0 && <tr><td colSpan={12} className="empty">No team members yet.</td></tr>}
               {rows.map(({ u, s, bal, towns: ut }) => (
                 <tr key={u.id}>
-                  <td>{u.name}</td><td>{u.username}</td><td>{u.email}</td><td>{roleLabel(u)}</td><td>{u.manager_name}</td>
+                  <td>{u.name}</td><td>{u.username}</td><td>{u.email}</td><td>{roleLabel(u)} {levelOf(u) < myLevel && <PositionEdit userId={u.id} name={u.name} designation={u.designation ?? ''} managerId={u.manager_id} roles={roles} managers={managers} exclude={[u.id, ...below(u.id)]} />}</td><td>{u.manager_name}</td>
                   <td className="small">{fmtDate(u.joining_date)} <JoiningDate userId={u.id} name={u.name} value={u.joining_date ?? ''} /></td>
                   <td className="small">{bal.map((b) => <div key={b.type}>{b.type.split(' ')[0]}: {b.remaining} / {b.entitled}</div>)}</td>
                   <td className="small">
@@ -47,7 +55,7 @@ export default async function TeamPage() {
                   </td>
                   <td>{fmtDate(s.lastActivity)}</td><td className="num">{s.daysMissing}</td>
                   <td>{s.blocked ? <span className="badge BLOCKED">BLOCKED</span> : s.daysMissing >= REMIND_AFTER_DAYS ? <span className="badge PENDING">OVERDUE</span> : <span className="badge OK">OK</span>}</td>
-                  <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{s.blocked && <UnblockButton userId={u.id} name={u.name} />}{me.is_admin ? <ResetPasswordButton userId={u.id} name={u.name} /> : null}</div></td>
+                  <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{s.blocked && <UnblockButton userId={u.id} name={u.name} />}{me.is_admin ? <ResetPasswordButton userId={u.id} name={u.name} /> : null}<MarkLeftButton userId={u.id} name={u.name} nextUp={u.manager_name ?? 'the next level'} /></div></td>
                 </tr>
               ))}
             </tbody>
@@ -55,7 +63,7 @@ export default async function TeamPage() {
         </div>
       </section>
 
-      <section className="wp-card"><h2>Add team member</h2><AddUserForm today={today} canAddAdmin={!!me.is_admin} /></section>
+      <section className="wp-card"><h2>Add team member</h2><AddUserForm today={today} canAddAdmin={!!me.is_admin} roles={roles} managers={managers} meId={me.id} /></section>
 
       {log.length > 0 && (
         <section>

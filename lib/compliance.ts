@@ -45,7 +45,7 @@ export async function evaluateUser(user: User, today = ymd()): Promise<DcrStatus
 
 /** Daily job: block users at 14 days, and remind everyone at 7+ days once per day. */
 export async function runDailyCompliance(today = ymd()) {
-  const users = await all<User>('SELECT * FROM users WHERE manager_id IS NOT NULL');
+  const users = await all<User>('SELECT * FROM users WHERE manager_id IS NOT NULL AND active = 1');
   let reminded = 0, blocked = 0;
   for (const user of users) {
     const wasBlocked = !!user.dcr_blocked;

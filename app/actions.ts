@@ -4,9 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createSession, destroySession, endOtherSessions, requireAdmin, requireManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
-import { DCR_BACKDATE_DAYS, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS } from '@/lib/constants';
+import { DCR_BACKDATE_DAYS, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
-import { all, batch, first, getUser, inList, isSubordinate, run, stmt, townsForUser, type Role } from '@/lib/db';
+import { all, batch, first, getUser, inList, isSubordinate, run, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
 import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorInput } from '@/lib/doctorRules';
 import { addDays, fmtDate, isYmd, nowStamp, ymd } from '@/lib/dates';
 import { appUrl, sendMail } from '@/lib/mail';
@@ -23,7 +23,7 @@ const fail = (error: string): Result => ({ ok: false, error });
 export async function login(_: Result | null, form: FormData): Promise<Result> {
   const username = str(form.get('username')).toLowerCase();
   const password = String(form.get('password') ?? '');
-  const row = await first<{ id: number; password_hash: string }>('SELECT id, password_hash FROM users WHERE username = ?', username);
+  const row = await first<{ id: number; password_hash: string }>('SELECT id, password_hash FROM users WHERE username = ? AND active = 1', username);
   if (!row || !(await verifyPassword(password, row.password_hash))) return fail('Invalid username or password.');
   await createSession(row.id);
   redirect('/dcr');
@@ -343,24 +343,75 @@ export async function decideLeave(id: number, approve: boolean, note: string): P
 
 /* ---------- Team ---------- */
 
-export async function addUser(input: { name: string; username: string; email: string; password: string; role: Role; isAdmin?: boolean; title?: string; joiningDate?: string }): Promise<Result> {
+const roleFor = (level: number): Role => (level >= 2 ? 'MANAGER' : 'EMPLOYEE');
+
+/** Checks that `managerId` is the caller or someone in their tree, active, and above the given level. */
+async function checkReportsTo(me: { id: number }, managerId: number, level: number, label: string) {
+  if (managerId !== me.id && !(await isSubordinate(me.id, managerId))) return { error: 'Reports-to must be you or someone in your team.' };
+  const mgr = await getUser(managerId);
+  if (!mgr || !mgr.active) return { error: 'Selected reporting manager not found.' };
+  if (levelOf(mgr) <= level) return { error: `A ${label} must report to someone at a higher level.` };
+  return { mgr };
+}
+
+export async function addUser(input: { name: string; username: string; email: string; password: string; designation: string; managerId: number; isAdmin?: boolean; joiningDate?: string }): Promise<Result> {
   const manager = await requireManager();
   const name = str(input.name, 100), username = str(input.username, 30).toLowerCase(), email = str(input.email, 200).toLowerCase();
   if (!name) return fail('Name is required.');
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) return fail('Username must be 3–30 characters: letters, digits, dot, dash or underscore.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email.');
-  if (input.isAdmin && !manager.is_admin) return fail('Only an admin can create another admin.');
+  if (input.isAdmin && !manager.is_admin) return fail('Only an admin can give admin access.');
   if (typeof input.password !== 'string' || input.password.length < 8) return fail('Password must be at least 8 characters.');
-  if (input.role !== 'EMPLOYEE' && input.role !== 'MANAGER') return fail('Select a role.');
+  const d = designationOf(input.designation);
+  if (!d) return fail('Select a role.');
+  if (levelOf(manager) <= d.level) return fail(`You cannot add a ${d.label}.`);
+  const reportsTo = await checkReportsTo(manager, Number(input.managerId), d.level, d.label);
+  if ('error' in reportsTo) return fail(reportsTo.error!);
   const joiningDate = input.joiningDate || ymd();
   if (!isYmd(joiningDate)) return fail('Enter a valid joining date.');
   if (await first('SELECT 1 FROM users WHERE username = ?', username)) return fail('This username is already taken.');
   if (await first('SELECT 1 FROM users WHERE email = ?', email)) return fail('A user with this email already exists.');
-  const isAdmin = input.isAdmin ? 1 : 0, role: Role = isAdmin ? 'MANAGER' : input.role; // admins are always managers
-  const title = isAdmin ? str(input.title, 60) || null : null;
-  await run('INSERT INTO users (name, username, email, password_hash, role, is_admin, title, manager_id, created_at, joining_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', name, username, email, await hashPassword(input.password), role, isAdmin, title, manager.id, ymd(), joiningDate);
+  const isAdmin = input.isAdmin ? 1 : 0;
+  await run('INSERT INTO users (name, username, email, password_hash, role, designation, is_admin, manager_id, created_at, joining_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', name, username, email, await hashPassword(input.password), roleFor(d.level), d.key, isAdmin, reportsTo.mgr.id, ymd(), joiningDate);
   revalidatePath('/team');
-  return { ok: true, message: `${name} added to your team.` };
+  return { ok: true, message: `${name} added as ${d.label}, reporting to ${reportsTo.mgr.name}.` };
+}
+
+/** Promotion / transfer: change someone's role and who they report to. Their past records stay with them. */
+export async function updatePosition(userId: number, designation: string, managerId: number): Promise<Result> {
+  const me = await requireManager();
+  if (!(await isSubordinate(me.id, userId))) return fail('You can only change your own team.');
+  const emp = await getUser(userId);
+  const d = designationOf(designation);
+  if (!emp || !emp.active) return fail('User not found.');
+  if (!d) return fail('Select a role.');
+  if (levelOf(me) <= d.level) return fail(`You cannot assign the ${d.label} role.`);
+  const below = await subordinateIds(userId);
+  if (managerId === userId || below.includes(managerId)) return fail(`${emp.name} cannot report to themselves or their own team.`);
+  const reportsTo = await checkReportsTo(me, managerId, d.level, d.label);
+  if ('error' in reportsTo) return fail(reportsTo.error!);
+  const reports = await all<User>('SELECT * FROM users WHERE manager_id = ? AND active = 1', userId);
+  if (reports.some((r) => levelOf(r) >= d.level)) return fail(`${emp.name} has team members at or above ${d.label} level. Move them first.`);
+  await run('UPDATE users SET designation = ?, role = ?, manager_id = ? WHERE id = ?', d.key, roleFor(d.level), reportsTo.mgr.id, userId);
+  revalidatePath('/team');
+  return { ok: true, message: `${emp.name} is now ${d.label}, reporting to ${reportsTo.mgr.name}.` };
+}
+
+/** Someone left: deactivate their login and move their direct reports up to the leaver's manager. */
+export async function markLeft(userId: number): Promise<Result> {
+  const me = await requireManager();
+  if (!(await isSubordinate(me.id, userId))) return fail('You can only change your own team.');
+  const emp = await getUser(userId);
+  if (!emp || !emp.active) return fail('User not found or already marked as left.');
+  const up = emp.manager_id ? await getUser(emp.manager_id) : null;
+  const moved = await all<{ id: number }>('SELECT id FROM users WHERE manager_id = ? AND active = 1', userId);
+  await batch([
+    await stmt('UPDATE users SET manager_id = ? WHERE manager_id = ? AND active = 1', emp.manager_id, userId),
+    await stmt('UPDATE users SET active = 0 WHERE id = ?', userId),
+    await stmt('DELETE FROM sessions WHERE user_id = ?', userId),
+  ]);
+  revalidatePath('/team');
+  return { ok: true, message: `${emp.name} marked as left.${moved.length ? ` ${moved.length} team member(s) now report to ${up?.name ?? 'the next level'}.` : ''}` };
 }
 
 export async function resetPassword(userId: number, password: string): Promise<Result> {

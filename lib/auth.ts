@@ -32,7 +32,7 @@ export async function currentUser(): Promise<User | null> {
   if (!token) return null;
   return first<User>(`
     SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token = ? AND s.expires_at > ?`, token, new Date().toISOString());
+    WHERE s.token = ? AND s.expires_at > ? AND u.active = 1`, token, new Date().toISOString());
 }
 
 export async function requireUser(): Promise<User> {

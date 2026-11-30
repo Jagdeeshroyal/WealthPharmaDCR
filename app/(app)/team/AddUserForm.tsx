@@ -2,18 +2,27 @@
 
 import { useState } from 'react';
 import { addUser } from '../../actions';
-import type { Role } from '@/lib/db';
 import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
 import PasswordInput from '../../PasswordInput';
 import DateInput from '../../DateInput';
+import { managersFor, type ManagerOption, type RoleOption } from './hierarchy';
 
-export default function AddUserForm({ today, canAddAdmin }: { today: string; canAddAdmin: boolean }) {
-  const empty = { name: '', username: '', email: '', password: '', role: 'EMPLOYEE' as Role, isAdmin: false, title: '', joiningDate: today };
+export default function AddUserForm({ today, canAddAdmin, roles, managers, meId }: { today: string; canAddAdmin: boolean; roles: RoleOption[]; managers: ManagerOption[]; meId: number }) {
+  const lowest = roles[roles.length - 1];
+  const empty = { name: '', username: '', email: '', password: '', designation: lowest?.key ?? '', managerId: meId, isAdmin: false, joiningDate: today };
   const [f, setF] = useState(empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const level = roles.find((r) => r.key === f.designation)?.level ?? 0;
+  const options = managersFor(managers, level);
+  const pickRole = (key: string) => {
+    const lv = roles.find((r) => r.key === key)?.level ?? 0;
+    const ok = managersFor(managers, lv);
+    setF({ ...f, designation: key, managerId: ok.some((m) => m.id === f.managerId) ? f.managerId : ok[0]?.id ?? meId });
+  };
 
+  if (!roles.length) return <p className="muted">There are no roles below yours to add.</p>;
   return (
     <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addUser(f), () => setF(empty)); }}>
       <div className="grid">
@@ -22,14 +31,19 @@ export default function AddUserForm({ today, canAddAdmin }: { today: string; can
         <div className="field"><label htmlFor="ue">Email (for notifications)</label><input id="ue" type="email" className="wp-input" value={f.email} onChange={set('email')} required /></div>
         <div className="field"><label htmlFor="up">Initial password</label><PasswordInput id="up" value={f.password} onChange={set('password')} minLength={8} autoComplete="new-password" required /></div>
         <div className="field"><label htmlFor="ur">Role</label>
-          <select id="ur" className="wp-input" value={f.isAdmin ? 'ADMIN' : f.role} onChange={(e) => { const v = e.target.value; setF({ ...f, isAdmin: v === 'ADMIN', role: v === 'EMPLOYEE' ? 'EMPLOYEE' : 'MANAGER' }); }}>
-            <option value="EMPLOYEE">Employee</option><option value="MANAGER">Manager</option>{canAddAdmin && <option value="ADMIN">Admin</option>}
+          <select id="ur" className="wp-input" value={f.designation} onChange={(e) => pickRole(e.target.value)}>
+            {roles.map((r) => <option key={r.key} value={r.key}>{r.label} (L{r.level})</option>)}
           </select>
         </div>
-        {f.isAdmin && <div className="field"><label htmlFor="ut">Title (shown instead of Admin)</label><input id="ut" className="wp-input" value={f.title} onChange={set('title')} placeholder="e.g. Director &amp; CEO" maxLength={60} /></div>}
+        <div className="field"><label htmlFor="um">Reports to</label>
+          <select id="um" className="wp-input" value={f.managerId} onChange={(e) => setF({ ...f, managerId: Number(e.target.value) })}>
+            {options.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.roleLabel}</option>)}
+          </select>
+        </div>
         <div className="field"><label htmlFor="uj">Joining date</label><DateInput id="uj" value={f.joiningDate} onChange={(v) => setF((p) => ({ ...p, joiningDate: v }))} required /></div>
+        {canAddAdmin && <label className="row small" style={{ gap: 8, alignSelf: 'end' }}><input type="checkbox" checked={f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} /> Admin access (holidays, password resets)</label>}
       </div>
-      <p className="small muted" style={{ margin: 0 }}>New members report to you. Sick and Earned Leave for the joining year are pro-rated from the joining date.</p>
+      <p className="small muted" style={{ margin: 0 }}>If a layer isn&apos;t hired yet, pick the next level up as the reporting manager. Sick and Earned Leave for the joining year are pro-rated from the joining date.</p>
       <div className="row">
         <button className="wp-button" disabled={pending}>{pending ? 'SAVING…' : 'ADD MEMBER'}</button>
         {error && <span className="wp-error">{error}</span>}

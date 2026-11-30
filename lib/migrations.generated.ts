@@ -93,5 +93,17 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "UPDATE users SET title = 'Managing Director' WHERE is_admin = 1 AND lower(name) LIKE '%rajini%'",
       "UPDATE users SET username = 'wpasysadmin', password_hash = 'pbkdf2$100000$e14b7b67c94d84df095246a4ee1543ae$6ca833123795cecc22f89bea9b62209e0c98c5dd0f170bb87cff75f07d67ab30' WHERE email = 'admin@wealthpharma.example'"
     ]
+  },
+  {
+    "name": "0011_hierarchy.sql",
+    "statements": [
+      "ALTER TABLE users ADD COLUMN designation TEXT",
+      "ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1",
+      "UPDATE users SET designation = 'CEO', is_admin = 1, manager_id = NULL WHERE lower(name) LIKE '%jagadeesh%royal%'",
+      "UPDATE users SET designation = 'MD', is_admin = 1 WHERE lower(name) LIKE '%rajini%'",
+      "UPDATE users SET manager_id = (SELECT id FROM users WHERE designation = 'CEO' ORDER BY id LIMIT 1) WHERE designation = 'MD' AND EXISTS (SELECT 1 FROM users WHERE designation = 'CEO')",
+      "UPDATE users SET designation = 'MANAGER' WHERE designation IS NULL AND role = 'MANAGER' AND is_admin = 0",
+      "UPDATE users SET designation = 'SE' WHERE designation IS NULL AND role = 'EMPLOYEE'"
+    ]
   }
 ];

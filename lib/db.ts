@@ -18,6 +18,8 @@ export interface User {
   joining_date: string | null;
   is_admin: number;
   title: string | null;
+  designation: string | null;
+  active: number;
 }
 
 type Param = string | number | null;
@@ -90,11 +92,12 @@ export async function batch(statements: D1PreparedStatement[]): Promise<D1Result
 /** `?,?,?` placeholders for an IN (...) list. */
 export const inList = (n: number) => Array.from({ length: Math.max(n, 1) }, () => '?').join(',');
 
-/** IDs of every user reporting (directly or indirectly) to the given manager. */
+/** IDs of every user reporting (directly or indirectly) to the given manager. The system admin gets everyone. */
 export async function subordinateIds(managerId: number): Promise<number[]> {
   const rows = await all<{ id: number }>(`
     WITH RECURSIVE sub(id) AS (
-      SELECT id FROM users WHERE manager_id = ?
+      SELECT id FROM users WHERE manager_id = ?1
+        OR (id != ?1 AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND is_admin = 1 AND designation IS NULL))
       UNION SELECT u.id FROM users u JOIN sub ON u.manager_id = sub.id
     ) SELECT id FROM sub`, managerId);
   return rows.map((r) => r.id);
