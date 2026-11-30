@@ -6,6 +6,7 @@ export type Role = 'EMPLOYEE' | 'MANAGER';
 export interface User {
   id: number;
   name: string;
+  username: string;
   email: string;
   role: Role;
   manager_id: number | null;

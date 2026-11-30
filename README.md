@@ -13,8 +13,10 @@ npm run dev                  # http://localhost:3000
 ```
 
 Logins:
-- Manager: `admin@wealthpharma.example` / `ChangeMe123`
-- Demo employees (password `Employee123`): `ravi@…` (regular), `suresh@…` (9 days overdue → reminder), `anil@…` (16 days → blocked). All `@wealthpharma.example`.
+- Admin: `admin` / `ChangeMe123`
+- Demo employees (password `Employee123`): `ravi` (regular), `suresh` (9 days overdue → reminder), `anil` (16 days → blocked).
+
+Users sign in with a username; their email is used only for notifications. Admins can create other admins (Team → Add team member → Role: Admin).
 
 Run the daily check manually: `npm run cron:local`. Without `RESEND_API_KEY`, emails are only logged (console + `email_log` table).
 

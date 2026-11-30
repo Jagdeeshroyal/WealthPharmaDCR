@@ -8,6 +8,7 @@ export default async function ProfilePage() {
   const manager = user.manager_id ? await getUser(user.manager_id) : null;
   const rows: [string, string][] = [
     ['Name', user.name],
+    ['Username', user.username],
     ['Email', user.email],
     ['Role', user.is_admin ? 'Admin' : user.role === 'MANAGER' ? 'Manager' : 'Employee'],
     ['Reports to', manager?.name ?? '—'],

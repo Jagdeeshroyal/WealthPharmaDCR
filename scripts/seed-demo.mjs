@@ -97,7 +97,7 @@ const created = addDays(today, -75);
 for (const e of employees) {
   // 101 joined last year (full quota); others joined 75 days ago (pro-rated).
   const joined = e.id === 101 ? `${+today.slice(0, 4) - 1}-06-01` : created;
-  out.push(`INSERT INTO users (id, name, email, password_hash, role, manager_id, created_at, joining_date) VALUES (${e.id}, ${q(e.name)}, ${q(e.email)}, ${q(hashPassword(PASSWORD))}, 'EMPLOYEE', ${ADMIN}, ${q(created)}, ${q(joined)});`);
+  out.push(`INSERT INTO users (id, name, username, email, password_hash, role, manager_id, created_at, joining_date) VALUES (${e.id}, ${q(e.name)}, ${q(e.email.split('@')[0])}, ${q(e.email)}, ${q(hashPassword(PASSWORD))}, 'EMPLOYEE', ${ADMIN}, ${q(created)}, ${q(joined)});`);
 }
 out.push(`INSERT INTO towns (id, name, district, state, pincode, distance_km, created_by) VALUES\n${towns.map((t) => `(${[t.id, t.name, t.district, 'Andhra Pradesh', t.pincode, t.km].map(q).join(', ')}, ${ADMIN})`).join(',\n')};`);
 out.push(`INSERT INTO doctors (id, name, specialization, medical_shop_name, medical_shop_number, mobile, address, players, support_value, visits, town_id, dob, anniversary, status, created_by, approved_by) VALUES\n${doctors.map((d) => `(${[d.id, d.name, d.spec, d.shop, d.shopNo, d.mobile, d.address, d.players, d.support, d.visits, d.town, d.dob, d.ann, 'APPROVED'].map(q).join(', ')}, ${ADMIN}, ${ADMIN})`).join(',\n')};`);

@@ -31,12 +31,12 @@ export default async function TeamPage() {
         <h2>Team members ({members.length})</h2>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Reports to</th><th>Joined</th><th>Leave left {year}</th><th>Territories</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Reports to</th><th>Joined</th><th>Leave left {year}</th><th>Territories</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={11} className="empty">No team members yet.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={12} className="empty">No team members yet.</td></tr>}
               {rows.map(({ u, s, bal, towns: ut }) => (
                 <tr key={u.id}>
-                  <td>{u.name}</td><td>{u.email}</td><td>{u.role === 'MANAGER' ? 'Manager' : 'Employee'}</td><td>{u.manager_name}</td>
+                  <td>{u.name}</td><td>{u.username}</td><td>{u.email}</td><td>{u.is_admin ? 'Admin' : u.role === 'MANAGER' ? 'Manager' : 'Employee'}</td><td>{u.manager_name}</td>
                   <td className="small">{fmtDate(u.joining_date)} <JoiningDate userId={u.id} name={u.name} value={u.joining_date ?? ''} /></td>
                   <td className="small">{bal.map((b) => <div key={b.type}>{b.type.split(' ')[0]}: {b.remaining} / {b.entitled}</div>)}</td>
                   <td className="small">
@@ -53,7 +53,7 @@ export default async function TeamPage() {
         </div>
       </section>
 
-      <section className="wp-card"><h2>Add team member</h2><AddUserForm today={today} /></section>
+      <section className="wp-card"><h2>Add team member</h2><AddUserForm today={today} canAddAdmin={!!me.is_admin} /></section>
 
       {log.length > 0 && (
         <section>

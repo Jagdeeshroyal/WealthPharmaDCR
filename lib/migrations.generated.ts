@@ -76,5 +76,13 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "UPDATE users SET is_admin = 1 WHERE email = 'admin@wealthpharma.example'",
       "CREATE TABLE holidays (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  holiday_date TEXT NOT NULL UNIQUE,\n  name TEXT NOT NULL,\n  created_by INTEGER NOT NULL REFERENCES users(id),\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)"
     ]
+  },
+  {
+    "name": "0009_username.sql",
+    "statements": [
+      "ALTER TABLE users ADD COLUMN username TEXT",
+      "UPDATE users SET username = lower(substr(email, 1, instr(email, '@') - 1))",
+      "CREATE UNIQUE INDEX idx_users_username ON users(username COLLATE NOCASE)"
+    ]
   }
 ];
