@@ -1,36 +1,61 @@
 'use client';
 
 import { useState } from 'react';
-import { addDoctor } from '../../../actions';
+import { addDoctor, updateDoctor } from '../../../actions';
+import DateInput from '../../../DateInput';
 import SavedModal from '../../SavedModal';
 import { useSubmit } from '../../useSubmit';
 
-export default function DoctorForm({ towns }: { towns: { id: number; name: string; district: string }[] }) {
-  const empty = { firstName: '', lastName: '', specialization: '', townId: '', dob: '', anniversary: '' };
-  const [f, setF] = useState(empty);
+const empty = {
+  name: '', specialization: '', medicalShopName: '', medicalShopNumber: '', townId: '', address: '',
+  mobile: '', dob: '', anniversary: '', players: '', supportValue: '', visits: '',
+};
+type Key = keyof typeof empty;
+export type DoctorValues = typeof empty;
+
+const Opt = () => <span className="opt">(optional)</span>;
+
+export default function DoctorForm({ towns, today, doctorId, initial, onCancel, onSaved }: {
+  towns: { id: number; name: string; district: string }[]; today: string;
+  /** Set to edit an existing doctor instead of adding one. */
+  doctorId?: number; initial?: DoctorValues; onCancel?: () => void; onSaved?: () => void;
+}) {
+  const [f, setF] = useState(initial ?? empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const p = doctorId ? `e${doctorId}-` : '';
+  const submit = () => run(
+    () => (doctorId ? updateDoctor(doctorId, { ...f, townId: Number(f.townId) }) : addDoctor({ ...f, townId: Number(f.townId) })),
+    () => { if (!doctorId) setF(empty); },
+  );
+  const set = (k: Key) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
-    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addDoctor({ ...f, townId: Number(f.townId) }), () => setF(empty)); }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="grid">
-        <div className="field"><label htmlFor="fn">First name</label><input id="fn" className="wp-input" value={f.firstName} onChange={set('firstName')} maxLength={80} required /></div>
-        <div className="field"><label htmlFor="ln">Last name</label><input id="ln" className="wp-input" value={f.lastName} onChange={set('lastName')} maxLength={80} required /></div>
-        <div className="field"><label htmlFor="sp">Specialization</label><input id="sp" className="wp-input" value={f.specialization} onChange={set('specialization')} maxLength={120} placeholder="e.g. Cardiologist" required /></div>
-        <div className="field"><label htmlFor="tw">Town</label>
-          <select id="tw" className="wp-input" value={f.townId} onChange={set('townId')} required>
-            <option value="">Select town…</option>
+        <div className="field"><label htmlFor={p + 'dn'}>Doctor name</label><input id={p + 'dn'} className="wp-input" value={f.name} onChange={set('name')} maxLength={120} required /></div>
+        <div className="field"><label htmlFor={p + 'sp'}>Speciality</label><input id={p + 'sp'} className="wp-input" value={f.specialization} onChange={set('specialization')} maxLength={120} placeholder="e.g. Cardiologist" required /></div>
+        <div className="field"><label htmlFor={p + 'msn'}>Medical shop name</label><input id={p + 'msn'} className="wp-input" value={f.medicalShopName} onChange={set('medicalShopName')} maxLength={120} required /></div>
+        <div className="field"><label htmlFor={p + 'msno'}>Medical shop number <Opt /></label><input id={p + 'msno'} className="wp-input" value={f.medicalShopNumber} onChange={set('medicalShopNumber')} maxLength={40} /></div>
+        <div className="field"><label htmlFor={p + 'tw'}>Territory</label>
+          <select id={p + 'tw'} className="wp-input" value={f.townId} onChange={set('townId')} required>
+            <option value="">Select territory…</option>
             {towns.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.district})</option>)}
           </select>
         </div>
-        <div className="field"><label htmlFor="dob">Date of birth <span className="opt">(optional)</span></label><input id="dob" type="date" className="wp-input" value={f.dob} onChange={set('dob')} /></div>
-        <div className="field"><label htmlFor="ann">Anniversary <span className="opt">(optional)</span></label><input id="ann" type="date" className="wp-input" value={f.anniversary} onChange={set('anniversary')} /></div>
+        <div className="field"><label htmlFor={p + 'mob'}>Mobile number <Opt /></label><input id={p + 'mob'} type="tel" inputMode="tel" className="wp-input" value={f.mobile} onChange={set('mobile')} maxLength={20} pattern="\+?[\d\s\-]{7,20}" /></div>
+        <div className="field"><label htmlFor={p + 'dob'}>Date of birth <Opt /></label><DateInput id={p + 'dob'} value={f.dob} onChange={(v) => setF((p) => ({ ...p, dob: v }))} max={today} maxMessage="Date of birth can't be in the future." /></div>
+        <div className="field"><label htmlFor={p + 'ann'}>Marriage date <Opt /></label><DateInput id={p + 'ann'} value={f.anniversary} onChange={(v) => setF((p) => ({ ...p, anniversary: v }))} min={f.dob || undefined} max={today} minMessage="Marriage date must be after date of birth." maxMessage="Marriage date can't be in the future." /></div>
+        <div className="field"><label htmlFor={p + 'sv'}>Support value <Opt /></label><input id={p + 'sv'} type="number" min={0} step="any" inputMode="decimal" className="wp-input" value={f.supportValue} onChange={set('supportValue')} /></div>
+        <div className="field"><label htmlFor={p + 'vis'}>Visits <Opt /></label><input id={p + 'vis'} type="number" min={0} step={1} inputMode="numeric" className="wp-input" value={f.visits} onChange={set('visits')} /></div>
       </div>
+      <div className="field"><label htmlFor={p + 'pl'}>Players <Opt /></label><input id={p + 'pl'} className="wp-input" value={f.players} onChange={set('players')} maxLength={1000} placeholder="Comma separated, e.g. Brand A, Brand B" /></div>
+      <div className="field"><label htmlFor={p + 'addr'}>Address <Opt /></label><textarea id={p + 'addr'} className="wp-input" rows={2} value={f.address} onChange={set('address')} maxLength={500} /></div>
       <div className="row">
-        <button className="wp-button" disabled={pending}>{pending ? 'SAVING…' : 'ADD DOCTOR'}</button>
+        {onCancel && <button type="button" className="wp-button ghost" onClick={onCancel} disabled={pending}>CANCEL</button>}
+        <button className="wp-button" disabled={pending}>{pending ? 'SAVING…' : doctorId ? 'SAVE CHANGES' : 'ADD DOCTOR'}</button>
         {error && <span className="wp-error">{error}</span>}
       </div>
-      {saved && <SavedModal message={saved} onOk={closeSaved} />}
+      {saved && <SavedModal message={saved} onOk={() => { closeSaved(); onSaved?.(); }} />}
     </form>
   );
 }

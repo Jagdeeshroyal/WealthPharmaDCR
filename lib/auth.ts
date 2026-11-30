@@ -40,3 +40,9 @@ export async function requireManager(): Promise<User> {
   if (user.role !== 'MANAGER') redirect('/dcr');
   return user;
 }
+
+export async function requireAdmin(): Promise<User> {
+  const user = await requireUser();
+  if (!user.is_admin) redirect('/holidays');
+  return user;
+}

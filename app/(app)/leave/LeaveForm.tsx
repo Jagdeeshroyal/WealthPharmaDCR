@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { applyLeave } from '../../actions';
+import DateInput from '../../DateInput';
 import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
 
@@ -15,8 +16,8 @@ export default function LeaveForm({ today, types }: { today: string; types: stri
     <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => applyLeave(f), () => setF(empty)); }}>
       <div className="grid">
         <div className="field"><label htmlFor="lt">Leave type</label><select id="lt" className="wp-input" value={f.leaveType} onChange={set('leaveType')}>{types.map((t) => <option key={t}>{t}</option>)}</select></div>
-        <div className="field"><label htmlFor="lf">From</label><input id="lf" type="date" className="wp-input" value={f.fromDate} onChange={set('fromDate')} required /></div>
-        <div className="field"><label htmlFor="lto">To</label><input id="lto" type="date" className="wp-input" value={f.toDate} min={f.fromDate} onChange={set('toDate')} required /></div>
+        <div className="field"><label htmlFor="lf">From</label><DateInput id="lf" value={f.fromDate} onChange={(v) => setF((p) => ({ ...p, fromDate: v }))} required /></div>
+        <div className="field"><label htmlFor="lto">To</label><DateInput id="lto" value={f.toDate} min={f.fromDate || undefined} minMessage="To date can't be before From date." onChange={(v) => setF((p) => ({ ...p, toDate: v }))} required /></div>
       </div>
       <div className="field"><label htmlFor="lr">Reason</label><textarea id="lr" className="wp-input" value={f.reason} onChange={set('reason')} maxLength={1000} required /></div>
       <div className="row">

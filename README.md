@@ -35,10 +35,10 @@ Set `APP_URL` and `MAIL_FROM` in `wrangler.jsonc` → `vars` (the sender domain 
 
 ## Rules
 
-- **DCR**: pick date (today or up to 7 days back, once per date) and one of the employee's towns; only approved doctors of that town are listed; minimum 6 doctors; Targeted Sale and Confirmed Sale per row, Reason optional. Success shows the "Saved" popup.
+- **DCR**: pick date (today or up to 7 days back, once per date) and one of the employee's territories; only approved doctors of that territory are listed; minimum 6 doctors; Targeted Sale and Confirmed Sale per row, Reason optional. Success shows the "Saved" popup.
 - **Reports**: last 3 months. Managers see everyone reporting to them (directly or indirectly).
 - **Leave**: emailed to the manager with the employee in CC; the manager approves/rejects (emailed back). Approved leave days count as activity for DCR compliance.
-- **Team** (managers): add members, assign towns (an employee with no towns assigned sees all towns), unblock with a reason.
+- **Team** (managers): add members, assign territories (an employee with no territories assigned sees all territories), unblock with a reason.
 - **Manage → Doctors** (header link, kept out of the daily tabs): added by employees → pending until their manager approves; added by managers → approved immediately.
-- **Manage → Towns**: managers only (town, district, state, pincode, distance).
+- **Manage → Territories**: managers only (territory, district, state, pincode, distance).
 - **Compliance** (daily cron → `/api/cron`): 7+ days without a DCR → daily reminder email; 14 days → DCR tab blocked (employee + manager emailed). Only a manager can unblock; the count restarts from the unblock date.

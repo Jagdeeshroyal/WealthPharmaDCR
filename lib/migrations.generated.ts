@@ -23,5 +23,58 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
     "statements": [
       "INSERT INTO users (name, email, password_hash, role) VALUES ('Administrator', 'admin@wealthpharma.example', 'pbkdf2$100000$9a4beebea384c3bbef211c062fb46aca$bd01d6604148ca9b4a63929c5f269c0ba01ca0fc27ed3deedfdf36838c471b06', 'MANAGER')"
     ]
+  },
+  {
+    "name": "0003_doctor_fields.sql",
+    "statements": [
+      "ALTER TABLE doctors ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+      "UPDATE doctors SET name = trim(first_name || ' ' || last_name)",
+      "ALTER TABLE doctors DROP COLUMN first_name",
+      "ALTER TABLE doctors DROP COLUMN last_name",
+      "ALTER TABLE doctors ADD COLUMN medical_shop_name TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE doctors ADD COLUMN medical_shop_number TEXT",
+      "ALTER TABLE doctors ADD COLUMN address TEXT",
+      "ALTER TABLE doctors ADD COLUMN mobile TEXT",
+      "ALTER TABLE doctors ADD COLUMN players TEXT",
+      "ALTER TABLE doctors ADD COLUMN support_value REAL",
+      "ALTER TABLE doctors ADD COLUMN visits INTEGER"
+    ]
+  },
+  {
+    "name": "0004_doctor_name_prefix.sql",
+    "statements": [
+      "UPDATE doctors SET name = trim(substr(name, 4)) WHERE name LIKE 'Dr.%' OR name LIKE 'Dr %'",
+      "UPDATE doctors SET name = trim(substr(name, 4)) WHERE name LIKE 'Dr.%' OR name LIKE 'Dr %'"
+    ]
+  },
+  {
+    "name": "0005_doctor_uploads.sql",
+    "statements": [
+      "CREATE TABLE doctor_uploads (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  file_name TEXT NOT NULL,\n  doctor_count INTEGER NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('PENDING','APPROVED','REJECTED')),\n  created_by INTEGER NOT NULL REFERENCES users(id),\n  decided_by INTEGER REFERENCES users(id),\n  decided_at TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "ALTER TABLE doctors ADD COLUMN upload_id INTEGER REFERENCES doctor_uploads(id)",
+      "CREATE INDEX idx_doctors_upload ON doctors(upload_id)"
+    ]
+  },
+  {
+    "name": "0006_doctor_edits.sql",
+    "statements": [
+      "CREATE TABLE doctor_edits (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  doctor_id INTEGER NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,\n  data TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED')),\n  created_by INTEGER NOT NULL REFERENCES users(id),\n  decided_by INTEGER REFERENCES users(id),\n  decided_at TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX idx_doctor_edits_doctor ON doctor_edits(doctor_id, status)"
+    ]
+  },
+  {
+    "name": "0007_joining_date.sql",
+    "statements": [
+      "ALTER TABLE users ADD COLUMN joining_date TEXT",
+      "UPDATE users SET joining_date = substr(created_at, 1, 10)"
+    ]
+  },
+  {
+    "name": "0008_holidays.sql",
+    "statements": [
+      "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0",
+      "UPDATE users SET is_admin = 1 WHERE email = 'admin@wealthpharma.example'",
+      "CREATE TABLE holidays (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  holiday_date TEXT NOT NULL UNIQUE,\n  name TEXT NOT NULL,\n  created_by INTEGER NOT NULL REFERENCES users(id),\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)"
+    ]
   }
 ];

@@ -14,6 +14,8 @@ export interface User {
   unblocked_at: string | null;
   last_reminder_date: string | null;
   created_at: string;
+  joining_date: string | null;
+  is_admin: number;
 }
 
 type Param = string | number | null;

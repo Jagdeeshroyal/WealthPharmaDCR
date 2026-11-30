@@ -1,9 +1,11 @@
 import { requireManager } from '@/lib/auth';
 import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/compliance';
 import { all, inList, subordinateIds, type User } from '@/lib/db';
-import { fmtDate } from '@/lib/dates';
+import { fmtDate, ymd } from '@/lib/dates';
+import { leaveBalances } from '@/lib/leaveBalance';
 import AddUserForm from './AddUserForm';
 import AssignTowns from './AssignTowns';
+import JoiningDate from './JoiningDate';
 import UnblockButton from './UnblockButton';
 
 export default async function TeamPage() {
@@ -18,7 +20,8 @@ export default async function TeamPage() {
         all<{ id: number; emp: string; mgr: string; reason: string; created_at: string }>(`SELECT l.*, u.name AS emp, m.name AS mgr FROM unblock_log l JOIN users u ON u.id = l.user_id JOIN users m ON m.id = l.manager_id WHERE l.user_id IN (${p}) ORDER BY l.id DESC LIMIT 20`, ...ids),
       ])
     : [[], [], [], []];
-  const rows = await Promise.all(members.map(async (u) => ({ u, s: await evaluateUser(u), towns: assignments.filter((a) => a.user_id === u.id) })));
+  const today = ymd(), year = +today.slice(0, 4);
+  const rows = await Promise.all(members.map(async (u) => ({ u, s: await evaluateUser(u), bal: await leaveBalances(u.id, u.joining_date, year), towns: assignments.filter((a) => a.user_id === u.id) })));
 
   return (
     <div className="stack">
@@ -28,14 +31,16 @@ export default async function TeamPage() {
         <h2>Team members ({members.length})</h2>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Reports to</th><th>Towns</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Reports to</th><th>Joined</th><th>Leave left {year}</th><th>Territories</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={9} className="empty">No team members yet.</td></tr>}
-              {rows.map(({ u, s, towns: ut }) => (
+              {rows.length === 0 && <tr><td colSpan={11} className="empty">No team members yet.</td></tr>}
+              {rows.map(({ u, s, bal, towns: ut }) => (
                 <tr key={u.id}>
                   <td>{u.name}</td><td>{u.email}</td><td>{u.role === 'MANAGER' ? 'Manager' : 'Employee'}</td><td>{u.manager_name}</td>
+                  <td className="small">{fmtDate(u.joining_date)} <JoiningDate userId={u.id} name={u.name} value={u.joining_date ?? ''} /></td>
+                  <td className="small">{bal.map((b) => <div key={b.type}>{b.type.split(' ')[0]}: {b.remaining} / {b.entitled}</div>)}</td>
                   <td className="small">
-                    {ut.length ? ut.map((t) => t.name).join(', ') : <span className="muted">All towns</span>}
+                    {ut.length ? ut.map((t) => t.name).join(', ') : <span className="muted">All territories</span>}
                     <AssignTowns userId={u.id} name={u.name} towns={towns} selected={ut.map((t) => t.town_id)} />
                   </td>
                   <td>{fmtDate(s.lastActivity)}</td><td className="num">{s.daysMissing}</td>
@@ -48,7 +53,7 @@ export default async function TeamPage() {
         </div>
       </section>
 
-      <section className="wp-card"><h2>Add team member</h2><AddUserForm /></section>
+      <section className="wp-card"><h2>Add team member</h2><AddUserForm today={today} /></section>
 
       {log.length > 0 && (
         <section>

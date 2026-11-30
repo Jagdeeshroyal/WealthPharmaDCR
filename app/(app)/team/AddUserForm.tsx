@@ -6,9 +6,10 @@ import type { Role } from '@/lib/db';
 import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
 import PasswordInput from '../../PasswordInput';
+import DateInput from '../../DateInput';
 
-export default function AddUserForm() {
-  const empty = { name: '', email: '', password: '', role: 'EMPLOYEE' as Role };
+export default function AddUserForm({ today }: { today: string }) {
+  const empty = { name: '', email: '', password: '', role: 'EMPLOYEE' as Role, joiningDate: today };
   const [f, setF] = useState(empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -22,8 +23,9 @@ export default function AddUserForm() {
         <div className="field"><label htmlFor="ur">Role</label>
           <select id="ur" className="wp-input" value={f.role} onChange={set('role')}><option value="EMPLOYEE">Employee</option><option value="MANAGER">Manager</option></select>
         </div>
+        <div className="field"><label htmlFor="uj">Joining date</label><DateInput id="uj" value={f.joiningDate} onChange={(v) => setF((p) => ({ ...p, joiningDate: v }))} required /></div>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>New members report to you.</p>
+      <p className="small muted" style={{ margin: 0 }}>New members report to you. Sick and Earned Leave for the joining year are pro-rated from the joining date.</p>
       <div className="row">
         <button className="wp-button" disabled={pending}>{pending ? 'SAVING…' : 'ADD MEMBER'}</button>
         {error && <span className="wp-error">{error}</span>}

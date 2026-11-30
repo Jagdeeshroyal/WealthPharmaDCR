@@ -17,8 +17,8 @@ export default function AssignTowns({ userId, name, towns, selected }: { userId:
       {open && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby={`at-${userId}`}>
           <form className="modal" style={{ width: 'min(440px,100%)', textAlign: 'left' }} onSubmit={(e) => { e.preventDefault(); run(() => setUserTowns(userId, [...picked]), () => setOpen(false)); }}>
-            <h3 id={`at-${userId}`} style={{ marginTop: 0 }}>Towns for {name}</h3>
-            <p>Only these towns are shown in their DCR. Leave all unticked to allow every town.</p>
+            <h3 id={`at-${userId}`} style={{ marginTop: 0 }}>Territories for {name}</h3>
+            <p>Only these territories are shown in their DCR. Leave all unticked to allow every territory.</p>
             <div className="town-picks">
               {towns.map((t) => (
                 <label key={t.id}><input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} /> {t.name} <span className="muted small">({t.district})</span></label>

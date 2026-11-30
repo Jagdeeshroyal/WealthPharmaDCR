@@ -45,3 +45,8 @@ export function fmtDate(s: string | null | undefined): string {
   if (!s) return '—';
   return utc(s.slice(0, 10)).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
+
+/** 'YYYY-MM-DD' → 'DD/MM/YYYY' ('' when empty). */
+export function toDmy(s: string | null | undefined): string {
+  return s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '';
+}

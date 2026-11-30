@@ -7,13 +7,14 @@ export const BLOCK_AFTER_DAYS = 14;
 
 /**
  * Last day the user is considered "accounted for": latest DCR, latest approved leave day
- * up to today, the day they were unblocked, or the day the account was created.
+ * up to today, latest holiday up to today, the day they were unblocked, or the day the account was created.
  */
 export async function lastActivity(user: User, today = ymd()): Promise<string> {
   const row = await first<{ d: string | null }>(`
     SELECT MAX(d) AS d FROM (
       SELECT MAX(report_date) AS d FROM dcr WHERE user_id = ?1
       UNION ALL SELECT MAX(MIN(to_date, ?2)) FROM leaves WHERE user_id = ?1 AND status = 'APPROVED' AND from_date <= ?2
+      UNION ALL SELECT MAX(holiday_date) FROM holidays WHERE holiday_date <= ?2
       UNION ALL SELECT substr(?3, 1, 10)
       UNION ALL SELECT substr(?4, 1, 10)
     )`, user.id, today, user.unblocked_at, user.created_at);

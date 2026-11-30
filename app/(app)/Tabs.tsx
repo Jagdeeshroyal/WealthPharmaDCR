@@ -9,6 +9,7 @@ export default function Tabs({ isManager, dcrBlocked }: { isManager: boolean; dc
     { href: '/dcr', label: 'DCR', disabled: dcrBlocked },
     { href: '/reports', label: isManager ? 'Reports' : 'My Reports' },
     { href: '/leave', label: 'Leave Plan' },
+    { href: '/holidays', label: 'Holidays' },
     ...(isManager ? [{ href: '/team', label: 'Team' }] : []),
   ];
   return (
@@ -31,7 +32,7 @@ export function ManageLink() {
 
 export function ManageTabs({ isManager }: { isManager: boolean }) {
   const path = usePathname();
-  const tabs = [{ href: '/manage/doctors', label: 'Doctors' }, ...(isManager ? [{ href: '/manage/towns', label: 'Towns' }] : [])];
+  const tabs = [{ href: '/manage/doctors', label: 'Doctors' }, ...(isManager ? [{ href: '/manage/territories', label: 'Territories' }] : [])];
   return (
     <nav className="subtabs">
       {tabs.map((t) => <Link key={t.href} href={t.href} className={`wp-chip${path.startsWith(t.href) ? ' active' : ''}`}>{t.label}</Link>)}
