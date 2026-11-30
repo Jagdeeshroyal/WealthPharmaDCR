@@ -21,6 +21,12 @@ export async function destroySession() {
   jar.delete(COOKIE);
 }
 
+// Sign the user out everywhere except the current browser (used after a password change).
+export async function endOtherSessions(userId: number) {
+  const token = (await cookies()).get(COOKIE)?.value ?? '';
+  await run('DELETE FROM sessions WHERE user_id = ? AND token != ?', userId, token);
+}
+
 export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;

@@ -13,7 +13,7 @@ npm run dev                  # http://localhost:3000
 ```
 
 Logins:
-- Admin: `admin` / `ChangeMe123`
+- System admin: `WPASYSADMIN` (password held by the admin; not stored in the repo)
 - Demo employees (password `Employee123`): `ravi` (regular), `suresh` (9 days overdue → reminder), `anil` (16 days → blocked).
 
 Users sign in with a username; their email is used only for notifications. Admins can create other admins (Team → Add team member → Role: Admin).

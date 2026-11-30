@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { createSession, destroySession, requireAdmin, requireManager, requireUser } from '@/lib/auth';
+import { createSession, destroySession, endOtherSessions, requireAdmin, requireManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
 import { DCR_BACKDATE_DAYS, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
@@ -32,6 +32,19 @@ export async function login(_: Result | null, form: FormData): Promise<Result> {
 export async function logout() {
   await destroySession();
   redirect('/login');
+}
+
+export async function changePassword(input: { current: string; next: string }): Promise<Result> {
+  const user = await requireUser();
+  const current = typeof input.current === 'string' ? input.current : '';
+  const next = typeof input.next === 'string' ? input.next : '';
+  if (next.length < 8) return fail('New password must be at least 8 characters.');
+  if (next === current) return fail('New password must be different from the current one.');
+  const row = await first<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', user.id);
+  if (!row || !(await verifyPassword(current, row.password_hash))) return fail('Current password is incorrect.');
+  await run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(next), user.id);
+  await endOtherSessions(user.id);
+  return { ok: true, message: 'Password changed. Other devices have been signed out.' };
 }
 
 /* ---------- DCR ---------- */
@@ -330,7 +343,7 @@ export async function decideLeave(id: number, approve: boolean, note: string): P
 
 /* ---------- Team ---------- */
 
-export async function addUser(input: { name: string; username: string; email: string; password: string; role: Role; isAdmin?: boolean; joiningDate?: string }): Promise<Result> {
+export async function addUser(input: { name: string; username: string; email: string; password: string; role: Role; isAdmin?: boolean; title?: string; joiningDate?: string }): Promise<Result> {
   const manager = await requireManager();
   const name = str(input.name, 100), username = str(input.username, 30).toLowerCase(), email = str(input.email, 200).toLowerCase();
   if (!name) return fail('Name is required.');
@@ -344,9 +357,23 @@ export async function addUser(input: { name: string; username: string; email: st
   if (await first('SELECT 1 FROM users WHERE username = ?', username)) return fail('This username is already taken.');
   if (await first('SELECT 1 FROM users WHERE email = ?', email)) return fail('A user with this email already exists.');
   const isAdmin = input.isAdmin ? 1 : 0, role: Role = isAdmin ? 'MANAGER' : input.role; // admins are always managers
-  await run('INSERT INTO users (name, username, email, password_hash, role, is_admin, manager_id, created_at, joining_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', name, username, email, await hashPassword(input.password), role, isAdmin, manager.id, ymd(), joiningDate);
+  const title = isAdmin ? str(input.title, 60) || null : null;
+  await run('INSERT INTO users (name, username, email, password_hash, role, is_admin, title, manager_id, created_at, joining_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', name, username, email, await hashPassword(input.password), role, isAdmin, title, manager.id, ymd(), joiningDate);
   revalidatePath('/team');
   return { ok: true, message: `${name} added to your team.` };
+}
+
+export async function resetPassword(userId: number, password: string): Promise<Result> {
+  const admin = await requireAdmin();
+  if (typeof password !== 'string' || password.length < 8) return fail('Password must be at least 8 characters.');
+  if (!(await isSubordinate(admin.id, userId))) return fail('You can only reset passwords for your team.');
+  const emp = await getUser(userId);
+  if (!emp) return fail('User not found.');
+  await batch([
+    await stmt('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), userId),
+    await stmt('DELETE FROM sessions WHERE user_id = ?', userId),
+  ]);
+  return { ok: true, message: `Password reset for ${emp.name}. Share the new password with them; they can change it from My Profile.` };
 }
 
 export async function setJoiningDate(userId: number, date: string): Promise<Result> {

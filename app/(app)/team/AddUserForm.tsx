@@ -9,7 +9,7 @@ import PasswordInput from '../../PasswordInput';
 import DateInput from '../../DateInput';
 
 export default function AddUserForm({ today, canAddAdmin }: { today: string; canAddAdmin: boolean }) {
-  const empty = { name: '', username: '', email: '', password: '', role: 'EMPLOYEE' as Role, isAdmin: false, joiningDate: today };
+  const empty = { name: '', username: '', email: '', password: '', role: 'EMPLOYEE' as Role, isAdmin: false, title: '', joiningDate: today };
   const [f, setF] = useState(empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -26,6 +26,7 @@ export default function AddUserForm({ today, canAddAdmin }: { today: string; can
             <option value="EMPLOYEE">Employee</option><option value="MANAGER">Manager</option>{canAddAdmin && <option value="ADMIN">Admin</option>}
           </select>
         </div>
+        {f.isAdmin && <div className="field"><label htmlFor="ut">Title (shown instead of Admin)</label><input id="ut" className="wp-input" value={f.title} onChange={set('title')} placeholder="e.g. Director &amp; CEO" maxLength={60} /></div>}
         <div className="field"><label htmlFor="uj">Joining date</label><DateInput id="uj" value={f.joiningDate} onChange={(v) => setF((p) => ({ ...p, joiningDate: v }))} required /></div>
       </div>
       <p className="small muted" style={{ margin: 0 }}>New members report to you. Sick and Earned Leave for the joining year are pro-rated from the joining date.</p>

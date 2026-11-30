@@ -17,6 +17,7 @@ export interface User {
   created_at: string;
   joining_date: string | null;
   is_admin: number;
+  title: string | null;
 }
 
 type Param = string | number | null;

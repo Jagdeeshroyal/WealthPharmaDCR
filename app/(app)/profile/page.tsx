@@ -1,8 +1,9 @@
 import { requireUser } from '@/lib/auth';
 import { getUser } from '@/lib/db';
 import { fmtDate } from '@/lib/dates';
+import { roleLabel } from '@/lib/constants';
+import ChangePasswordForm from './ChangePasswordForm';
 
-// Placeholder profile page — to be built out later.
 export default async function ProfilePage() {
   const user = await requireUser();
   const manager = user.manager_id ? await getUser(user.manager_id) : null;
@@ -10,7 +11,7 @@ export default async function ProfilePage() {
     ['Name', user.name],
     ['Username', user.username],
     ['Email', user.email],
-    ['Role', user.is_admin ? 'Admin' : user.role === 'MANAGER' ? 'Manager' : 'Employee'],
+    ['Role', roleLabel(user)],
     ['Reports to', manager?.name ?? '—'],
     ['Joining date', fmtDate(user.joining_date)],
   ];
@@ -21,6 +22,10 @@ export default async function ProfilePage() {
         <dl className="profile-details">
           {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
+      </section>
+      <section className="wp-card">
+        <h2>Change password</h2>
+        <ChangePasswordForm />
       </section>
     </div>
   );

@@ -3,10 +3,12 @@ import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/complia
 import { all, inList, subordinateIds, type User } from '@/lib/db';
 import { fmtDate, ymd } from '@/lib/dates';
 import { leaveBalances } from '@/lib/leaveBalance';
+import { roleLabel } from '@/lib/constants';
 import AddUserForm from './AddUserForm';
 import AssignTowns from './AssignTowns';
 import JoiningDate from './JoiningDate';
 import UnblockButton from './UnblockButton';
+import ResetPasswordButton from './ResetPasswordButton';
 
 export default async function TeamPage() {
   const me = await requireManager();
@@ -36,7 +38,7 @@ export default async function TeamPage() {
               {rows.length === 0 && <tr><td colSpan={12} className="empty">No team members yet.</td></tr>}
               {rows.map(({ u, s, bal, towns: ut }) => (
                 <tr key={u.id}>
-                  <td>{u.name}</td><td>{u.username}</td><td>{u.email}</td><td>{u.is_admin ? 'Admin' : u.role === 'MANAGER' ? 'Manager' : 'Employee'}</td><td>{u.manager_name}</td>
+                  <td>{u.name}</td><td>{u.username}</td><td>{u.email}</td><td>{roleLabel(u)}</td><td>{u.manager_name}</td>
                   <td className="small">{fmtDate(u.joining_date)} <JoiningDate userId={u.id} name={u.name} value={u.joining_date ?? ''} /></td>
                   <td className="small">{bal.map((b) => <div key={b.type}>{b.type.split(' ')[0]}: {b.remaining} / {b.entitled}</div>)}</td>
                   <td className="small">
@@ -45,7 +47,7 @@ export default async function TeamPage() {
                   </td>
                   <td>{fmtDate(s.lastActivity)}</td><td className="num">{s.daysMissing}</td>
                   <td>{s.blocked ? <span className="badge BLOCKED">BLOCKED</span> : s.daysMissing >= REMIND_AFTER_DAYS ? <span className="badge PENDING">OVERDUE</span> : <span className="badge OK">OK</span>}</td>
-                  <td>{s.blocked && <UnblockButton userId={u.id} name={u.name} />}</td>
+                  <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{s.blocked && <UnblockButton userId={u.id} name={u.name} />}{me.is_admin ? <ResetPasswordButton userId={u.id} name={u.name} /> : null}</div></td>
                 </tr>
               ))}
             </tbody>

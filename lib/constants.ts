@@ -6,3 +6,9 @@ export const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave', 'Other
 export const LEAVE_QUOTA: Record<string, number> = { 'Sick Leave': 6, 'Earned Leave': 10 };
 /** Minimum number of company holidays the admin must declare for each year. */
 export const MANDATORY_HOLIDAYS = 10;
+
+/** Role label shown in the UI; an admin's title (e.g. "Director & CEO") replaces "Admin". */
+export function roleLabel(u: { is_admin: number; role: string; title?: string | null }): string {
+  if (u.is_admin) return u.title || 'Admin';
+  return u.role === 'MANAGER' ? 'Manager' : 'Employee';
+}

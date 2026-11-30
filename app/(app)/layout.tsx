@@ -4,6 +4,7 @@ import { evaluateUser } from '@/lib/compliance';
 import Tabs, { ManageLink } from './Tabs';
 import TableLabels from './TableLabels';
 import ProfileMenu from './ProfileMenu';
+import { roleLabel } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href="/dcr" className="brand"><img className="brandLogo" src="/wealth-pharma-logo.png" alt="Wealth Pharma logo" /><span>WEALTH PHARMA<small>PRIVATE LIMITED</small></span></Link>
           <div className="who">
             <ManageLink />
-            <ProfileMenu name={user.name} role={user.is_admin ? 'Admin' : isManager ? 'Manager' : 'Employee'} />
+            <ProfileMenu name={user.name} role={roleLabel(user)} />
           </div>
         </div>
         <Tabs isManager={isManager} dcrBlocked={status.blocked} />
