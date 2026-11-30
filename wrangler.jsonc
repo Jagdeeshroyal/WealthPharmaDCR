@@ -1,11 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "wealth-pharma-dcr",
+  "name": "wealthpharma-dcr",
   "main": "worker.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "wealth-pharma-dcr" }],
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "wealthpharma-dcr" }],
   "d1_databases": [
     {
       "binding": "DB",
