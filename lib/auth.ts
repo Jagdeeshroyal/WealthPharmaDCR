@@ -2,6 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { first, run, type User } from './db';
+import { managesTerritories } from './constants';
 import { randomToken } from './password';
 
 const COOKIE = 'dcr_session';
@@ -44,6 +45,13 @@ export async function requireUser(): Promise<User> {
 export async function requireManager(): Promise<User> {
   const user = await requireUser();
   if (user.role !== 'MANAGER') redirect('/dcr');
+  return user;
+}
+
+/** DSM and above, or an admin: may manage territories, sub-territories and routes. */
+export async function requireTerritoryManager(): Promise<User> {
+  const user = await requireUser();
+  if (!managesTerritories(user)) redirect('/manage/doctors');
   return user;
 }
 

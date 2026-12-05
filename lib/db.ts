@@ -1,5 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { MIGRATIONS } from './migrations.generated';
+import { DESIGNATIONS, designationOf } from './constants';
 
 export type Role = 'EMPLOYEE' | 'MANAGER';
 
@@ -20,6 +21,8 @@ export interface User {
   title: string | null;
   designation: string | null;
   active: number;
+  /** Base (headquarters) territory: a DCR there alone has no travel km. */
+  base_town_id: number | null;
 }
 
 type Param = string | number | null;
@@ -107,13 +110,36 @@ export async function isSubordinate(managerId: number, userId: number): Promise<
   return (await subordinateIds(managerId)).includes(userId);
 }
 
+/**
+ * Joint-work designations for a user's DCR: the next two levels above them, up to RM.
+ * L1 (Sales Exec) → Manager, DSM · L2 (Manager) → DSM, RM · DSM → RM · RM and above → none.
+ */
+export function jointDesignations(designation: string | null): string[] {
+  const level = designationOf(designation)?.level;
+  if (!level) return [];
+  return DESIGNATIONS.filter((d) => d.level > level && d.level <= Math.min(level + 2, 4)).map((d) => d.key).reverse();
+}
+/** Nearest active person of each of those designations up the user's reporting chain (absent when that post isn't filled). */
+export async function jointManagers(userId: number, keys: string[]): Promise<Record<string, { id: number; name: string }>> {
+  if (!keys.length) return {};
+  const rows = await all<{ id: number; name: string; designation: string; active: number; depth: number }>(`
+    WITH RECURSIVE up(id, depth) AS (
+      SELECT manager_id, 1 FROM users WHERE id = ?1 AND manager_id IS NOT NULL
+      UNION SELECT u.manager_id, up.depth + 1 FROM users u JOIN up ON u.id = up.id WHERE u.manager_id IS NOT NULL AND up.depth < 20
+    ) SELECT u.id, u.name, u.designation, u.active, up.depth FROM up JOIN users u ON u.id = up.id ORDER BY up.depth`, userId);
+  const out: Record<string, { id: number; name: string }> = {};
+  for (const r of rows) if (keys.includes(r.designation) && r.active && !out[r.designation]) out[r.designation] = { id: r.id, name: r.name };
+  return out;
+}
+
 export function getUser(id: number): Promise<User | null> {
   return first<User>('SELECT * FROM users WHERE id = ?', id);
 }
 
 /** Towns a user may report on: their assigned towns, or all towns when none are assigned. */
-export async function townsForUser(userId: number): Promise<{ id: number; name: string; district: string }[]> {
-  const assigned = await all<{ id: number; name: string; district: string }>(
-    'SELECT t.id, t.name, t.district FROM towns t JOIN user_towns ut ON ut.town_id = t.id WHERE ut.user_id = ? ORDER BY t.name', userId);
-  return assigned.length ? assigned : all('SELECT id, name, district FROM towns ORDER BY name');
+/** Main territories (not sub-territories) the user can pick in a DCR. */
+export async function townsForUser(userId: number): Promise<{ id: number; name: string; district: string; distance_km: number }[]> {
+  const assigned = await all<{ id: number; name: string; district: string; distance_km: number }>(
+    'SELECT t.id, t.name, t.district, t.distance_km FROM towns t JOIN user_towns ut ON ut.town_id = t.id WHERE ut.user_id = ? AND t.parent_town_id IS NULL ORDER BY t.name', userId);
+  return assigned.length ? assigned : all('SELECT id, name, district, distance_km FROM towns WHERE parent_town_id IS NULL ORDER BY name');
 }

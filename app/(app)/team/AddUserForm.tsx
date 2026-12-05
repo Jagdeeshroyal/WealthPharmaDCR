@@ -8,9 +8,9 @@ import PasswordInput from '../../PasswordInput';
 import DateInput from '../../DateInput';
 import { managersFor, type ManagerOption, type RoleOption } from './hierarchy';
 
-export default function AddUserForm({ today, canAddAdmin, roles, managers, meId }: { today: string; canAddAdmin: boolean; roles: RoleOption[]; managers: ManagerOption[]; meId: number }) {
+export default function AddUserForm({ today, canAddAdmin, roles, managers, meId, towns }: { today: string; canAddAdmin: boolean; roles: RoleOption[]; managers: ManagerOption[]; meId: number; towns: { id: number; name: string; district: string }[] }) {
   const lowest = roles[roles.length - 1];
-  const empty = { name: '', username: '', email: '', password: '', designation: lowest?.key ?? '', managerId: meId, isAdmin: false, joiningDate: today };
+  const empty = { name: '', username: '', email: '', password: '', designation: lowest?.key ?? '', managerId: meId, isAdmin: false, joiningDate: today, baseTownId: '' };
   const [f, setF] = useState(empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -24,7 +24,7 @@ export default function AddUserForm({ today, canAddAdmin, roles, managers, meId 
 
   if (!roles.length) return <p className="muted">There are no roles below yours to add.</p>;
   return (
-    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addUser(f), () => setF(empty)); }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addUser({ ...f, baseTownId: f.baseTownId ? Number(f.baseTownId) : null }), () => setF(empty)); }}>
       <div className="grid">
         <div className="field"><label htmlFor="un">Name</label><input id="un" className="wp-input" value={f.name} onChange={set('name')} required /></div>
         <div className="field"><label htmlFor="uu">Username</label><input id="uu" className="wp-input" value={f.username} onChange={set('username')} pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 letters, digits, dot, dash or underscore" autoCapitalize="none" spellCheck={false} autoComplete="off" required /></div>
@@ -41,6 +41,12 @@ export default function AddUserForm({ today, canAddAdmin, roles, managers, meId 
           </select>
         </div>
         <div className="field"><label htmlFor="uj">Joining date</label><DateInput id="uj" value={f.joiningDate} onChange={(v) => setF((p) => ({ ...p, joiningDate: v }))} required /></div>
+        <div className="field"><label htmlFor="ub">Base (headquarters)</label>
+          <select id="ub" className="wp-input" value={f.baseTownId} onChange={set('baseTownId')} required>
+            <option value="">Select base…</option>
+            {towns.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.district})</option>)}
+          </select>
+        </div>
         {canAddAdmin && <label className="row small" style={{ gap: 8, alignSelf: 'end' }}><input type="checkbox" checked={f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} /> Admin access (holidays, password resets)</label>}
       </div>
       <p className="small muted" style={{ margin: 0 }}>If a layer isn&apos;t hired yet, pick the next level up as the reporting manager. Sick and Earned Leave for the joining year are pro-rated from the joining date.</p>

@@ -8,6 +8,7 @@ import DoctorDecision from './DoctorDecision';
 import DoctorFilter from './DoctorFilter';
 import DoctorUpload from './DoctorUpload';
 import EditDoctor from './EditDoctor';
+import DeleteDoctor from './DeleteDoctor';
 import UploadReview, { type PendingUpload } from './UploadReview';
 
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -16,14 +17,14 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
   const user = await requireUser();
   const { town, q } = await searchParams;
   const isManager = user.role === 'MANAGER';
-  const towns = await all<{ id: number; name: string; district: string }>('SELECT id, name, district FROM towns ORDER BY name');
+  const towns = await all<{ id: number; name: string; district: string }>("SELECT t.id, CASE WHEN p.id IS NULL THEN t.name ELSE p.name || ' › ' || t.name END AS name, t.district FROM towns t LEFT JOIN towns p ON p.id = t.parent_town_id ORDER BY 2");
   const townId = towns.some((t) => String(t.id) === town) ? Number(town) : null;
   const search = (q ?? '').trim().slice(0, 120);
 
   const teamIds = isManager ? await subordinateIds(user.id) : [];
   const [pending, mine, approved] = await Promise.all([
-    teamIds.length ? all<DocRow>(`${SELECT} WHERE d.status = 'PENDING' AND d.upload_id IS NULL AND d.created_by IN (${inList(teamIds.length)}) ORDER BY d.created_at`, ...teamIds) : [],
-    !isManager ? all<DocRow>(`${SELECT} WHERE d.created_by = ? AND d.status != 'APPROVED' ORDER BY d.created_at DESC`, user.id) : [],
+    teamIds.length ? all<DocRow>(`${SELECT} WHERE d.status = 'PENDING' AND d.deleted_at IS NULL AND d.upload_id IS NULL AND d.created_by IN (${inList(teamIds.length)}) ORDER BY d.created_at`, ...teamIds) : [],
+    !isManager ? all<DocRow>(`${SELECT} WHERE d.created_by = ? AND d.status != 'APPROVED' AND d.deleted_at IS NULL ORDER BY d.created_at DESC`, user.id) : [],
     approvedDoctors(townId, search),
   ]);
 
@@ -32,7 +33,7 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
     `SELECT up.id, up.file_name, u.name AS by, up.created_at FROM doctor_uploads up JOIN users u ON u.id = up.created_by
      WHERE up.status = 'PENDING' AND up.created_by IN (${inList(teamIds.length)}) ORDER BY up.created_at`, ...teamIds) : [];
   const uploadDocs = uploads.length ? await all<DocRow & { upload_id: number }>(
-    `${SELECT} WHERE d.upload_id IN (${inList(uploads.length)}) AND d.status = 'PENDING' ORDER BY d.id`, ...uploads.map((u) => u.id)) : [];
+    `${SELECT} WHERE d.upload_id IN (${inList(uploads.length)}) AND d.status = 'PENDING' AND d.deleted_at IS NULL ORDER BY d.id`, ...uploads.map((u) => u.id)) : [];
   // Changes employees requested to approved doctors.
   type EditRow = { id: number; doctor_id: number; data: string; by: string; created_at: string; created_by: number };
   const edits = await all<EditRow>(
@@ -139,7 +140,7 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
               </table>
             </div>
           )}
-          {(pending.length > 0 || (pendingUploads.length === 0 && teamEdits.length === 0)) && docTable(pending, (d) => <div className="row" style={{ gap: 6 }}>{edit(d)}<DoctorDecision id={d.id} /></div>, 'Nothing waiting for approval.')}
+          {(pending.length > 0 || (pendingUploads.length === 0 && teamEdits.length === 0)) && docTable(pending, (d) => <div className="row" style={{ gap: 6 }}>{edit(d)}<DeleteDoctor id={d.id} name={d.name} /><DoctorDecision id={d.id} /></div>, 'Nothing waiting for approval.')}
         </section>
       )}
 
@@ -156,7 +157,7 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
       {!isManager && mine.length > 0 && (
         <section>
           <h2>My submissions</h2>
-          {docTable(mine, (d) => <div className="row" style={{ gap: 6 }}><span className={`badge ${d.status}`}>{d.status}</span>{edit(d)}</div>)}
+          {docTable(mine, (d) => <div className="row" style={{ gap: 6 }}><span className={`badge ${d.status}`}>{d.status}</span>{edit(d)}<DeleteDoctor id={d.id} name={d.name} /></div>)}
         </section>
       )}
 
@@ -166,7 +167,7 @@ export default async function DoctorsPage({ searchParams }: { searchParams: Prom
           <span className="spacer" />
           <DoctorFilter towns={towns} town={townId ? String(townId) : ''} q={search} />
         </div>
-        {docTable(approved, (d) => isManager || !pendingEditIds.has(d.id) ? edit(d) : <span className="badge PENDING" title="A change is waiting for manager approval">CHANGE PENDING</span>, search || townId ? 'No doctors match your search.' : 'No doctors.')}
+        {docTable(approved, (d) => isManager ? <div className="row" style={{ gap: 6 }}>{edit(d)}<DeleteDoctor id={d.id} name={d.name} /></div> : !pendingEditIds.has(d.id) ? edit(d) : <span className="badge PENDING" title="A change is waiting for manager approval">CHANGE PENDING</span>, search || townId ? 'No doctors match your search.' : 'No doctors.')}
       </section>
     </div>
   );

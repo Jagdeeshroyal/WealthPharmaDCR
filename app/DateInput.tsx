@@ -34,10 +34,11 @@ interface Props {
   maxMessage?: string;
   required?: boolean;
   className?: string;
+  disabled?: boolean;
 }
 
 /** Typeable DD/MM/YYYY date field with a calendar button and inline validation. */
-export default function DateInput({ id, value, onChange, name, min, max, minMessage, maxMessage, required, className }: Props) {
+export default function DateInput({ id, value, onChange, name, min, max, minMessage, maxMessage, required, className, disabled }: Props) {
   const [text, setText] = useState(toDmy(value));
   const [touched, setTouched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,12 +79,12 @@ export default function DateInput({ id, value, onChange, name, min, max, minMess
       <input
         ref={inputRef} id={id} type="text" inputMode="numeric" autoComplete="off" placeholder="DD/MM/YYYY" maxLength={10}
         className={`wp-input ${touched && error ? 'invalid' : ''} ${className ?? ''}`.trim()}
-        value={text} required={required} aria-invalid={touched && !!error} aria-describedby={touched && error ? `${id}-err` : undefined}
+        value={text} required={required} disabled={disabled} aria-invalid={touched && !!error} aria-describedby={touched && error ? `${id}-err` : undefined}
         onChange={(e) => commit(mask(e.target.value))}
         onBlur={() => setTouched(true)}
         onInvalid={() => setTouched(true)}
       />
-      <button type="button" className="date-btn" onClick={openPicker} aria-label="Open calendar" title="Open calendar" tabIndex={-1}>
+      <button type="button" className="date-btn" onClick={openPicker} disabled={disabled} aria-label="Open calendar" title="Open calendar" tabIndex={-1}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />
         </svg>

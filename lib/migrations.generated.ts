@@ -105,5 +105,46 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "UPDATE users SET designation = 'MANAGER' WHERE designation IS NULL AND role = 'MANAGER' AND is_admin = 0",
       "UPDATE users SET designation = 'SE' WHERE designation IS NULL AND role = 'EMPLOYEE'"
     ]
+  },
+  {
+    "name": "0012_doctor_delete.sql",
+    "statements": [
+      "ALTER TABLE doctors ADD COLUMN deleted_at TEXT",
+      "ALTER TABLE doctors ADD COLUMN deleted_by INTEGER REFERENCES users(id)"
+    ]
+  },
+  {
+    "name": "0013_dcr_joint_review.sql",
+    "statements": [
+      "ALTER TABLE dcr ADD COLUMN status TEXT NOT NULL DEFAULT 'SUBMITTED'",
+      "ALTER TABLE dcr ADD COLUMN joint_from INTEGER REFERENCES users(id)"
+    ]
+  },
+  {
+    "name": "0014_notifications.sql",
+    "statements": [
+      "CREATE TABLE notifications (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  message TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  read_at TEXT\n)",
+      "CREATE INDEX idx_notifications_user ON notifications(user_id, read_at)"
+    ]
+  },
+  {
+    "name": "0015_travel_km.sql",
+    "statements": [
+      "ALTER TABLE towns ADD COLUMN parent_town_id INTEGER REFERENCES towns(id)",
+      "CREATE TABLE route_distances (\n  route_key TEXT PRIMARY KEY,\n  territory_id INTEGER NOT NULL REFERENCES towns(id),\n  round_trip_km REAL NOT NULL,\n  approved_by INTEGER NOT NULL REFERENCES users(id),\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE TABLE dcr_sub_territories (\n  dcr_id INTEGER NOT NULL REFERENCES dcr(id) ON DELETE CASCADE,\n  town_id INTEGER NOT NULL REFERENCES towns(id),\n  PRIMARY KEY (dcr_id, town_id)\n)",
+      "ALTER TABLE dcr ADD COLUMN route_key TEXT",
+      "ALTER TABLE dcr ADD COLUMN travel_km REAL",
+      "ALTER TABLE dcr ADD COLUMN km_status TEXT",
+      "ALTER TABLE dcr ADD COLUMN km_decided_by INTEGER REFERENCES users(id)",
+      "CREATE INDEX idx_dcr_km_status ON dcr(km_status)",
+      "CREATE INDEX idx_towns_parent ON towns(parent_town_id)"
+    ]
+  },
+  {
+    "name": "0016_user_base.sql",
+    "statements": [
+      "ALTER TABLE users ADD COLUMN base_town_id INTEGER REFERENCES towns(id)"
+    ]
   }
 ];

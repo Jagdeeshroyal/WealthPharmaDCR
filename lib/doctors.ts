@@ -15,7 +15,7 @@ export { stripDr };
 /** Approved doctors, optionally limited to a territory and a name search. */
 export function approvedDoctors(townId: number | null, search: string): Promise<DocRow[]> {
   const like = `%${stripDr(search).replace(/[\\%_]/g, (c) => '\\' + c)}%`;
-  return all<DocRow>(`${DOCTOR_SELECT} WHERE d.status = 'APPROVED' AND (? IS NULL OR d.town_id = ?) AND d.name LIKE ? ESCAPE '\\' ORDER BY t.name, d.name`, townId, townId, like);
+  return all<DocRow>(`${DOCTOR_SELECT} WHERE d.status = 'APPROVED' AND d.deleted_at IS NULL AND (? IS NULL OR d.town_id = ?) AND d.name LIKE ? ESCAPE '\\' ORDER BY t.name, d.name`, townId, townId, like);
 }
 
 /** Excel columns for doctor export — also the upload template, so an export can be re-uploaded. */

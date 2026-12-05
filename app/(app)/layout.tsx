@@ -4,7 +4,9 @@ import { evaluateUser } from '@/lib/compliance';
 import Tabs, { ManageLink } from './Tabs';
 import TableLabels from './TableLabels';
 import ProfileMenu from './ProfileMenu';
-import { roleLabel } from '@/lib/constants';
+import Notifications from './Notifications';
+import { all } from '@/lib/db';
+import { filesDcr, homePath, roleLabel } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,19 +14,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const status = await evaluateUser(user);
   const isManager = user.role === 'MANAGER';
+  const notices = await all<{ id: number; message: string; created_at: string }>(
+    'SELECT id, message, created_at FROM notifications WHERE user_id = ? AND read_at IS NULL ORDER BY id', user.id);
   return (
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <Link href="/dcr" className="brand"><img className="brandLogo" src="/wealth-pharma-logo.png" alt="Wealth Pharma logo" /><span>WEALTH PHARMA<small>PRIVATE LIMITED</small></span></Link>
+          <Link href={homePath(user)} className="brand"><img className="brandLogo" src="/wealth-pharma-logo.png" alt="Wealth Pharma logo" /><span>WEALTH PHARMA<small>PRIVATE LIMITED</small></span></Link>
           <div className="who">
             <ManageLink />
             <ProfileMenu name={user.name} role={roleLabel(user)} />
           </div>
         </div>
-        <Tabs isManager={isManager} dcrBlocked={status.blocked} />
+        <Tabs isManager={isManager} dcrBlocked={status.blocked} showDcr={filesDcr(user)} />
       </header>
-      <main className="main">{children}</main>
+      <main className="main"><Notifications items={notices} />{children}</main>
       <TableLabels />
     </>
   );

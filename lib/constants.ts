@@ -26,6 +26,16 @@ export function levelOf(u: Ranked): number {
   return designationOf(u.designation)?.level ?? (u.is_admin ? 99 : 0);
 }
 
+/** DCR is filed only up to L4 (RM). MD, CEO and the system admin don't file DCRs. */
+export const DCR_MAX_LEVEL = 4;
+export const filesDcr = (u: Ranked) => levelOf(u) <= DCR_MAX_LEVEL;
+/** Territories, sub-territories and routes are managed from DSM (L3) up, and by any admin. */
+export const managesTerritories = (u: Ranked) => levelOf(u) >= 3 || !!u.is_admin;
+/** The top DCR level (RM) has no one to approve their km claims: they are approved on submit. */
+export const selfApprovesKm = (u: Ranked) => levelOf(u) >= DCR_MAX_LEVEL;
+/** Landing page after login. */
+export const homePath = (u: Ranked) => (filesDcr(u) ? '/dcr' : '/reports');
+
 /** Role label shown in the UI. */
 export function roleLabel(u: Ranked & { role: string; title?: string | null }): string {
   const d = designationOf(u.designation);

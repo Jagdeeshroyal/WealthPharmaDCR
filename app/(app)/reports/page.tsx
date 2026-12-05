@@ -5,8 +5,8 @@ import { fmtDate, isYmd, threeMonthsAgo, ymd } from '@/lib/dates';
 import { vacationDays, type VacationDay } from '@/lib/vacation';
 import DateInput from '../../DateInput';
 
-interface DcrRow { id: number; user_id: number; report_date: string; submitted_at: string; user_name: string; town: string; district: string; doctors: number; targeted: number; confirmed: number }
-interface EntryRow { dcr_id: number; doctor: string; specialization: string; targeted_sale: number; confirmed_sale: number; reason: string | null }
+interface DcrRow { id: number; user_id: number; report_date: string; submitted_at: string; user_name: string; town: string; district: string; doctors: number; confirmed: number; joint_from: number | null; joint_name: string | null; subs: string | null; travel_km: number | null; km_status: string | null }
+interface EntryRow { dcr_id: number; doctor: string; specialization: string; shop: string; confirmed_sale: number; reason: string | null }
 
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
@@ -28,17 +28,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const dcrs = ids.length
     ? await all<DcrRow>(`
         SELECT d.id, d.user_id, d.report_date, d.submitted_at, u.name AS user_name, t.name AS town, t.district,
-               COUNT(e.id) AS doctors, COALESCE(SUM(e.targeted_sale),0) AS targeted, COALESCE(SUM(e.confirmed_sale),0) AS confirmed
-        FROM dcr d JOIN users u ON u.id = d.user_id JOIN towns t ON t.id = d.town_id LEFT JOIN dcr_entries e ON e.dcr_id = d.id
-        WHERE d.user_id IN (${inList(ids.length)}) AND d.report_date BETWEEN ? AND ?
+               COUNT(e.id) AS doctors, COALESCE(SUM(e.confirmed_sale),0) AS confirmed, d.joint_from, j.name AS joint_name, d.travel_km, d.km_status,
+               (SELECT GROUP_CONCAT(s.name, ', ') FROM dcr_sub_territories ds JOIN towns s ON s.id = ds.town_id WHERE ds.dcr_id = d.id) AS subs
+        FROM dcr d JOIN users u ON u.id = d.user_id LEFT JOIN users j ON j.id = d.joint_from JOIN towns t ON t.id = d.town_id LEFT JOIN dcr_entries e ON e.dcr_id = d.id
+        WHERE d.user_id IN (${inList(ids.length)}) AND d.status = 'SUBMITTED' AND d.report_date BETWEEN ? AND ?
         GROUP BY d.id ORDER BY d.report_date DESC, u.name`, ...ids, from, to)
     : [];
   // Entries are loaded in one query via a join on the same filter (avoids D1's bound-parameter limit).
   const entries = dcrs.length
     ? await all<EntryRow>(`
-        SELECT e.dcr_id, 'Dr. ' || doc.name AS doctor, doc.specialization, e.targeted_sale, e.confirmed_sale, e.reason
+        SELECT e.dcr_id, 'Dr. ' || doc.name AS doctor, doc.specialization, doc.medical_shop_name AS shop, e.confirmed_sale, e.reason
         FROM dcr_entries e JOIN dcr d ON d.id = e.dcr_id JOIN doctors doc ON doc.id = e.doctor_id
-        WHERE d.user_id IN (${inList(ids.length)}) AND d.report_date BETWEEN ? AND ? ORDER BY e.id`, ...ids, from, to)
+        WHERE d.user_id IN (${inList(ids.length)}) AND d.status = 'SUBMITTED' AND d.report_date BETWEEN ? AND ? ORDER BY e.id`, ...ids, from, to)
     : [];
   const byDcr = Map.groupBy(entries, (e) => e.dcr_id);
   // Holidays and approved leave days show as "On Vacation" (unless a DCR was filed that day anyway).
@@ -49,7 +50,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ...dcrs.map((d) => ({ kind: 'dcr' as const, date: d.report_date, dcr: d })),
     ...vacation.map((v) => ({ kind: 'vacation' as const, date: v.date, vac: v })),
   ].sort((a, b) => b.date.localeCompare(a.date));
-  const tot = dcrs.reduce((t, d) => ({ doctors: t.doctors + d.doctors, targeted: t.targeted + d.targeted, confirmed: t.confirmed + d.confirmed }), { doctors: 0, targeted: 0, confirmed: 0 });
+  // A joint DCR repeats the employee's calls: when that employee's DCR is also listed, count the calls only once.
+  const counted = dcrs.filter((d) => !(d.joint_from && filed.has(`${d.joint_from}|${d.report_date}`)));
+  const tot = counted.reduce((t, d) => ({ doctors: t.doctors + d.doctors, confirmed: t.confirmed + d.confirmed }), { doctors: 0, confirmed: 0 });
+  const km = dcrs.reduce((t, d) => t + (d.travel_km ?? 0), 0);
 
   return (
     <div className="stack">
@@ -78,8 +82,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <div className="stat"><b>{dcrs.length}</b><span>DCRs submitted</span></div>
         <div className="stat"><b>{vacation.length}</b><span>Days on vacation</span></div>
         <div className="stat"><b>{tot.doctors}</b><span>Doctor calls</span></div>
-        <div className="stat"><b>{inr(tot.targeted)}</b><span>Targeted sale</span></div>
         <div className="stat"><b>{inr(tot.confirmed)}</b><span>Confirmed sale</span></div>
+        <div className="stat"><b>{Math.round(km * 10) / 10}</b><span>Travel km</span></div>
       </div>
 
       <div>
@@ -105,18 +109,19 @@ function DcrDetails({ d, entries, isManager }: { d: DcrRow; entries: EntryRow[];
       <summary>
         <strong>{fmtDate(d.report_date)}</strong>
         {isManager && <span>{d.user_name}</span>}
-        <span className="muted">{d.town}, {d.district}</span>
+        {d.joint_name && <span className="badge PENDING" title="Joint work: these calls are also in that employee's DCR and are counted once in the totals">JOINT WITH {d.joint_name.toUpperCase()}</span>}
+        <span className="muted">{d.town}, {d.district}{d.subs ? ` → ${d.subs}` : ''}</span>
         <span className="spacer" />
+        {d.travel_km != null && <span className="small">{d.travel_km} km{d.km_status === 'PENDING' && <span className="badge PENDING" style={{ marginLeft: 6 }}>KM PENDING</span>}</span>}
         <span className="small">{d.doctors} doctors</span>
-        <span className="small">Target {inr(d.targeted)}</span>
         <span className="small"><strong>Confirmed {inr(d.confirmed)}</strong></span>
       </summary>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Doctor</th><th>Specialization</th><th className="num">Targeted Sale</th><th className="num">Confirmed Sale</th><th>Reason</th></tr></thead>
+          <thead><tr><th>Doctor</th><th>Specialization</th><th>Medical Store</th><th className="num">Confirmed Sale</th><th>Reason</th></tr></thead>
           <tbody>
             {entries.map((e, i) => (
-              <tr key={i}><td>{e.doctor}</td><td>{e.specialization}</td><td className="num">{inr(e.targeted_sale)}</td><td className="num">{inr(e.confirmed_sale)}</td><td>{e.reason || <span className="muted">—</span>}</td></tr>
+              <tr key={i}><td>{e.doctor}</td><td>{e.specialization}</td><td>{e.shop}</td><td className="num">{inr(e.confirmed_sale)}</td><td>{e.reason || <span className="muted">—</span>}</td></tr>
             ))}
           </tbody>
         </table>

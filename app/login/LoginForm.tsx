@@ -14,7 +14,7 @@ export default function LoginForm() {
       </div>
       <div className="field">
         <label htmlFor="password">Password</label>
-        <PasswordInput id="password" name="password" required autoComplete="current-password" />
+        <PasswordInput id="password" name="password" required={process.env.NODE_ENV !== 'development'} autoComplete="current-password" />
       </div>
       {state && !state.ok && <div className="wp-error">{state.error}</div>}
       <button className="wp-button" disabled={pending}>{pending ? 'SIGNING IN…' : 'SIGN IN'}</button>

@@ -1,6 +1,7 @@
 import { all, first, getUser, run, type User } from './db';
 import { daysBetween, fmtDate, nowStamp, ymd } from './dates';
 import { appUrl, sendMail } from './mail';
+import { filesDcr } from './constants';
 
 export const REMIND_AFTER_DAYS = 7;
 export const BLOCK_AFTER_DAYS = 14;
@@ -12,7 +13,7 @@ export const BLOCK_AFTER_DAYS = 14;
 export async function lastActivity(user: User, today = ymd()): Promise<string> {
   const row = await first<{ d: string | null }>(`
     SELECT MAX(d) AS d FROM (
-      SELECT MAX(report_date) AS d FROM dcr WHERE user_id = ?1
+      SELECT MAX(report_date) AS d FROM dcr WHERE user_id = ?1 AND status = 'SUBMITTED'
       UNION ALL SELECT MAX(MIN(to_date, ?2)) FROM leaves WHERE user_id = ?1 AND status = 'APPROVED' AND from_date <= ?2
       UNION ALL SELECT MAX(holiday_date) FROM holidays WHERE holiday_date <= ?2
       UNION ALL SELECT substr(?3, 1, 10)
@@ -21,10 +22,11 @@ export async function lastActivity(user: User, today = ymd()): Promise<string> {
   return row?.d ?? today;
 }
 
-export interface DcrStatus { lastActivity: string; daysMissing: number; blocked: boolean }
+export interface DcrStatus { lastActivity: string; daysMissing: number; blocked: boolean; /** Above L4: doesn't file DCRs. */ exempt?: boolean }
 
 /** Compute the user's DCR status, blocking them (and notifying) once the gap reaches the limit. */
 export async function evaluateUser(user: User, today = ymd()): Promise<DcrStatus> {
+  if (!filesDcr(user)) return { lastActivity: today, daysMissing: 0, blocked: false, exempt: true };
   const last = await lastActivity(user, today);
   const gap = Math.max(0, daysBetween(last, today));
   const status = { lastActivity: last, daysMissing: gap, blocked: !!user.dcr_blocked };
@@ -48,6 +50,7 @@ export async function runDailyCompliance(today = ymd()) {
   const users = await all<User>('SELECT * FROM users WHERE manager_id IS NOT NULL AND active = 1');
   let reminded = 0, blocked = 0;
   for (const user of users) {
+    if (!filesDcr(user)) continue;
     const wasBlocked = !!user.dcr_blocked;
     const status = await evaluateUser(user, today);
     if (status.blocked) {

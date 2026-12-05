@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-export default function Tabs({ isManager, dcrBlocked }: { isManager: boolean; dcrBlocked: boolean }) {
+export default function Tabs({ isManager, dcrBlocked, showDcr }: { isManager: boolean; dcrBlocked: boolean; showDcr: boolean }) {
   const path = usePathname();
   const tabs = [
-    { href: '/dcr', label: 'DCR', disabled: dcrBlocked },
+    ...(showDcr ? [{ href: '/dcr', label: 'DCR', disabled: dcrBlocked }] : []),
     { href: '/reports', label: isManager ? 'Reports' : 'My Reports' },
     { href: '/leave', label: 'Leave Plan' },
     { href: '/holidays', label: 'Holidays' },
@@ -30,9 +30,9 @@ export function ManageLink() {
   return <Link href="/manage/doctors" className={`linkbtn${path.startsWith('/manage') ? ' on' : ''}`}>⚙ Manage</Link>;
 }
 
-export function ManageTabs({ isManager }: { isManager: boolean }) {
+export function ManageTabs({ canManageTerritories }: { canManageTerritories: boolean }) {
   const path = usePathname();
-  const tabs = [{ href: '/manage/doctors', label: 'Doctors' }, ...(isManager ? [{ href: '/manage/territories', label: 'Territories' }] : [])];
+  const tabs = [{ href: '/manage/doctors', label: 'Doctors' }, ...(canManageTerritories ? [{ href: '/manage/territories', label: 'Territories' }, { href: '/manage/routes', label: 'Routes' }] : [])];
   return (
     <nav className="subtabs">
       {tabs.map((t) => <Link key={t.href} href={t.href} className={`wp-chip${path.startsWith(t.href) ? ' active' : ''}`}>{t.label}</Link>)}

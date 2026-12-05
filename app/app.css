@@ -33,8 +33,18 @@ a{color:inherit}
 .spacer{flex:1}
 .field{display:grid;gap:6px}
 .field label{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-2)}
-.fit-row{display:flex;flex-wrap:wrap;gap:16px}
+.fit-row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .fit-row .wp-input{max-width:100%}
+.joint-with{margin:0 0 0 auto;padding:0;border:0;align-content:start}
+.joint-with legend{padding:0;margin-bottom:6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-2)}
+.joint-opts{display:grid;grid-template-columns:max-content;gap:8px}
+.joint-opt{display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--border-2);border-radius:var(--radius-pill);background:var(--surface);font-size:13px;white-space:nowrap;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.joint-opt:hover{border-color:var(--aub-3)}
+.joint-opt.on{border-color:var(--aub);background:#32152f0d;box-shadow:0 0 0 1px var(--aub) inset}
+.joint-opt.disabled{opacity:.5;cursor:not-allowed}
+.joint-opt.disabled:hover{border-color:var(--border-2)}
+.joint-opt input{width:14px;height:14px;margin:0;flex:none;accent-color:var(--aub);cursor:inherit}
+@media (max-width:900px){.joint-with{margin-left:0}}
 .fit-date{width:calc(10ch + 70px)}
 .req{color:var(--danger);font-weight:800}
 .field .opt{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
@@ -196,3 +206,10 @@ a.linkbtn{text-decoration:none}
 .profile-details div{display:grid;grid-template-columns:140px 1fr;gap:12px}
 .profile-details dt{color:var(--muted)}
 .profile-details dd{margin:0;font-weight:600}
+
+/* DCR sub-territories + travel km */
+.sub-territories{border:0;padding:0;margin:16px 0 0}
+.sub-territories legend{padding:0;margin-bottom:8px}
+.sub-opts{display:flex;flex-wrap:wrap;gap:8px}
+.travel-km{margin:14px 0 0}
+.sub-town{padding-left:14px;color:var(--muted)}
