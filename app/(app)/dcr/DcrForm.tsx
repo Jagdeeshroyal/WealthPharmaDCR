@@ -210,7 +210,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
         <div className="fit-row">
           <div className="field">
             <label htmlFor="date">Date</label>
-            <DateInput id="date" className="fit-date" disabled={!!loaded} value={date} min={loaded ? undefined : minDate} max={today} onChange={setDate} required maxMessage="DCR can't be filed for a future date." />
+            <DateInput id="date" className="fit-date" disabled={!!loaded} value={date} min={loaded ? undefined : minDate} onChange={setDate} required />
             {alreadySubmitted && <span className="wp-error">Already submitted for this date.</span>}
             {!alreadySubmitted && offMessage && <span className="wp-error">{offMessage}</span>}
             {draftFrom && <span className="wp-error">Joint DCR from {draftFrom} waiting for your review.</span>}

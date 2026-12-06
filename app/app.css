@@ -66,9 +66,10 @@ select.wp-input:disabled{cursor:not-allowed;opacity:.6}
 .date-wrap{display:grid;gap:6px;max-width:100%}
 .date-box{position:relative}
 .date-box .wp-input{width:100%;padding-right:44px}
-.date-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;cursor:pointer;color:var(--muted);display:grid;place-items:center}
-.date-btn:hover{color:var(--aub)}
-.date-picker{position:absolute;left:0;bottom:0;width:100%;height:0;opacity:0;pointer-events:none;border:0;padding:0}
+.date-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:6px;color:var(--muted);display:grid;place-items:center;pointer-events:none}
+.date-box:hover .date-btn{color:var(--aub)}
+.date-picker{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;min-width:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;-webkit-appearance:none;appearance:none;font-size:16px;z-index:1}
+.date-picker:disabled{cursor:default}
 .fit-row .date-wrap .fit-date{width:100%}
 .fit-row .date-wrap:has(.fit-date){width:calc(10ch + 70px)}
 
