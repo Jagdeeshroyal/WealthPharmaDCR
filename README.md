@@ -18,7 +18,7 @@ Logins:
 
 Users sign in with a username; their email is used only for notifications. Admins can create other admins (Team → Add team member → Role: Admin).
 
-Run the daily check manually: `npm run cron:local`. Without `RESEND_API_KEY`, emails are only logged (console + `email_log` table).
+Run the daily check manually: `npm run cron:local`. Without `GMAIL_USER`/`GMAIL_APP_PASSWORD`, emails are only logged (console + `email_log` table).
 
 Don't run `npm run build`/`preview` while `npm run dev` is running — they share `.next`.
 
@@ -27,13 +27,14 @@ Don't run `npm run build`/`preview` while `npm run dev` is running — they shar
 ```bash
 npx wrangler login
 npx wrangler secret put CRON_SECRET             # any random string
-npx wrangler secret put RESEND_API_KEY          # optional, enables real email
+npx wrangler secret put GMAIL_USER              # Gmail address emails are sent from
+npx wrangler secret put GMAIL_APP_PASSWORD      # Google App Password for that account
 npm run deploy
 ```
 
 The D1 database is created on the first deploy, and the worker creates the tables on its first request (`migrations/*.sql`, bundled by `scripts/gen-migrations.mjs`).
 
-Set `APP_URL` and `MAIL_FROM` in `wrangler.jsonc` → `vars` (the sender domain must be verified in Resend). The daily job runs from the cron trigger in `wrangler.jsonc` (09:00 IST).
+Set `APP_URL` in `wrangler.jsonc` → `vars`; links in emails use it. The daily job runs from the cron trigger in `wrangler.jsonc` (09:00 IST).
 
 ## Rules
 

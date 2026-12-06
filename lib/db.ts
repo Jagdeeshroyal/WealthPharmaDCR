@@ -33,7 +33,7 @@ export async function env(): Promise<CloudflareEnv> {
   return (await getCloudflareContext({ async: true })).env;
 }
 
-type Setting = 'APP_URL' | 'MAIL_FROM' | 'RESEND_API_KEY' | 'CRON_SECRET';
+type Setting = 'APP_URL' | 'GMAIL_USER' | 'GMAIL_APP_PASSWORD' | 'CRON_SECRET';
 
 /** Config value from Worker vars/secrets, falling back to process.env (.env.local in `next dev`). */
 export async function setting(name: Setting): Promise<string | undefined> {

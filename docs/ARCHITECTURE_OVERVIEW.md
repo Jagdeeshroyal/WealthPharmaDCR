@@ -134,7 +134,7 @@ flowchart LR
 ```
 
 - Local: `npm run dev` (Next.js dev server with a local D1); `npm run preview` runs the real Worker build locally.
-- Deploy: `npm run deploy`. Secrets: `RESEND_API_KEY`, `CRON_SECRET`. Config: `wrangler.jsonc`.
+- Deploy: `npm run deploy`. Secrets: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CRON_SECRET`. Config: `wrangler.jsonc`.
 
 ## Where to look next
 

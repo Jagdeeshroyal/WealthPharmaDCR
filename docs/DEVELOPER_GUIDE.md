@@ -31,7 +31,7 @@ There is no separate backend service. Pages are React Server Components that que
 | Database | Cloudflare D1 (SQLite), binding `DB` | — | `wrangler.jsonc` → `d1_databases` |
 | Static assets | Workers Assets, binding `ASSETS` | — | `wrangler.jsonc` → `assets` |
 | Scheduled jobs | Workers Cron Trigger `30 3 * * *` (09:00 IST) | — | `wrangler.jsonc` → `triggers`, `worker.ts` |
-| Email | Resend HTTP API (`api.resend.com/emails`) | — | `lib/mail.ts`, secret `RESEND_API_KEY` |
+| Email | Gmail SMTP (`smtp.gmail.com:465`) via `worker-mailer` | — | `lib/mail.ts`, secrets `GMAIL_USER`, `GMAIL_APP_PASSWORD` |
 | Password hashing | PBKDF2-SHA256, 100,000 iterations, Web Crypto | — | `lib/password.ts` |
 | Sessions | DB-backed tokens in the `sessions` table, httpOnly cookie `dcr_session` | — | `lib/auth.ts` |
 | Excel import/export | Hand-written XLSX reader and writer, no library | — | `lib/readXlsx.ts`, `lib/xlsx.ts` |
@@ -87,8 +87,8 @@ Runtime settings come from Worker vars and secrets in production, and from `.env
 | --- | --- | --- | --- | --- | --- |
 | `APP_TZ` | var | `wrangler.jsonc` → `vars` | `.env.local` | `lib/dates.ts` | Business time zone, default `Asia/Kolkata`. Drives "today", the 3 PM DCR opening, timestamps |
 | `APP_URL` | var | `wrangler.jsonc` → `vars` | `.env.local` | `lib/mail.ts`, `worker.ts` | Base URL in email links; cron calls `${APP_URL}/api/cron` |
-| `MAIL_FROM` | var | `wrangler.jsonc` → `vars` | `.env.local` (optional) | `lib/mail.ts` | Sender address. Domain must be verified in Resend |
-| `RESEND_API_KEY` | secret | `npx wrangler secret put RESEND_API_KEY` | `.env.local` | `lib/mail.ts` | Enables real email. Unset = emails only logged |
+| `GMAIL_USER` | secret | `npx wrangler secret put GMAIL_USER` | — | `lib/mail.ts` | Gmail address emails are sent from (same account as the HR portal) |
+| `GMAIL_APP_PASSWORD` | secret | `npx wrangler secret put GMAIL_APP_PASSWORD` | — | `lib/mail.ts` | Google App Password. Unset = emails only logged |
 | `CRON_SECRET` | secret | `npx wrangler secret put CRON_SECRET` | `.env.local` | `worker.ts`, `app/api/cron/route.ts` | Shared secret in the `x-cron-secret` header |
 
 After adding a var to `wrangler.jsonc`, run `npm run cf-typegen` to refresh `cloudflare-env.d.ts`. New secrets also need a line in `secrets.d.ts` and in the `Setting` type in `lib/db.ts`.
@@ -323,7 +323,7 @@ Shows name, username, email, role, reports-to and joining date. Change password 
 
 ### Email (`lib/mail.ts`)
 
-`sendMail` posts to Resend and records every attempt in `email_log` (SENT, FAILED or LOGGED). Without `RESEND_API_KEY` it only logs. It never throws, so a mail failure never undoes a save. Emails are plain text and link back using `APP_URL`.
+`sendMail` sends through Gmail SMTP and records every attempt in `email_log` (SENT, FAILED or LOGGED). Without `GMAIL_USER`/`GMAIL_APP_PASSWORD` it only logs; SMTP needs Cloudflare sockets, so `next dev` can't send real mail. It never throws, so a mail failure never undoes a save. Emails are plain text and link back using `APP_URL`.
 
 ### `lib/` modules at a glance
 
@@ -414,7 +414,7 @@ Local dev runs `next dev` against a local D1 stored in `.wrangler/state`; produc
 ### Run locally
 
 1. `npm install`
-2. `cp .env.example .env.local` (sets `APP_TZ`, `APP_URL`, `CRON_SECRET`; add `RESEND_API_KEY` only to send real mail)
+2. `cp .env.example .env.local` (sets `APP_TZ`, `APP_URL`, `CRON_SECRET`; emails are only logged locally)
 3. `npm run db:migrate:local` — creates the tables and the admin in the local D1
 4. `npm run db:seed:local` — optional demo data: 12 towns, 144 doctors, \~2 months of DCRs; users `ravi`, `suresh`, `anil`, password `Employee123`
 5. `npm run dev` → http://localhost:3000. In dev, an empty password signs in as any user.
@@ -439,8 +439,8 @@ Do not run `build` or `preview` while `dev` is running; they share `.next`.
 ### Deploy to Cloudflare
 
 1. `npx wrangler login`
-2. First time only: `npx wrangler secret put CRON_SECRET` (any random string) and `npx wrangler secret put RESEND_API_KEY`
-3. Set real `APP_URL` and `MAIL_FROM` in `wrangler.jsonc → vars`. The sender domain must be verified in Resend.
+2. First time only: `npx wrangler secret put CRON_SECRET` (any random string) and `npx wrangler secret put GMAIL_USER` / `GMAIL_APP_PASSWORD`
+3. Set the real `APP_URL` in `wrangler.jsonc → vars` (links in emails use it).
 4. `npm run deploy`
 
 The first deploy creates the D1 database. The Worker applies any new migration on its first request after each deploy, so no separate migration step is needed. Use `npm run db:migrate:remote` only to apply them ahead of traffic.
