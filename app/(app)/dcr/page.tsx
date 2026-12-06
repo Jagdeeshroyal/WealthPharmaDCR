@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
+import { dismissDeletedDcr } from '../../actions';
 import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/compliance';
 import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, DESIGNATIONS, MIN_DOCTORS, filesDcr, selfApprovesKm } from '@/lib/constants';
 import { redirect } from 'next/navigation';
@@ -152,7 +153,12 @@ export default async function DcrPage({ searchParams }: { searchParams: Promise<
                 {reopened.map((r) => (
                   <tr key={r.id}>
                     <td>{fmtDate(r.report_date)}</td><td>{r.by_name}</td><td>{r.reason}</td>
-                    <td><Link className="wp-button sm" href={`/dcr?date=${r.report_date}`}>RE-ENTER</Link></td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <Link className="wp-button sm" href={`/dcr?date=${r.report_date}`}>RE-ENTER</Link>
+                        <form action={dismissDeletedDcr.bind(null, r.id)}><button type="submit" className="wp-button sm ghost">CLOSE</button></form>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

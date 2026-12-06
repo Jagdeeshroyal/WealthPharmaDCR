@@ -296,6 +296,13 @@ Wealth Pharma DCR` });
   return { ok: true, message: `DCR of ${emp.name} for ${fmtDate(d.report_date)} deleted. They can file it again.` };
 }
 
+/** The employee dismisses a deleted DCR they don't need to file again (e.g. entered for a holiday by mistake). */
+export async function dismissDeletedDcr(id: number): Promise<void> {
+  const user = await requireUser();
+  await run("UPDATE dcr_corrections SET done_at = ? WHERE id = ? AND user_id = ? AND action = 'DELETE' AND done_at IS NULL", nowStamp(), id, user.id);
+  revalidatePath('/', 'layout');
+}
+
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
 /** What a manager changed in a joint draft (as filed by the employee) compared with what they are submitting. */

@@ -44,3 +44,8 @@ Set `APP_URL` and `MAIL_FROM` in `wrangler.jsonc` → `vars` (the sender domain 
 - **Manage → Doctors** (header link, kept out of the daily tabs): added by employees → pending until their manager approves; added by managers → approved immediately.
 - **Manage → Territories**: managers only (territory, district, state, pincode, distance).
 - **Compliance** (daily cron → `/api/cron`): 7+ days without a DCR → daily reminder email; 14 days → DCR tab blocked (employee + manager emailed). Only a manager can unblock; the count restarts from the unblock date.
+
+## Developer guide
+
+- High-level architecture: [docs/ARCHITECTURE_OVERVIEW.md](docs/ARCHITECTURE_OVERVIEW.md)
+- Full details (data model, access rules, actions, change recipes): [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md)
