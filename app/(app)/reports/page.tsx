@@ -1,11 +1,13 @@
 import { requireUser } from '@/lib/auth';
-import { REPORT_MONTHS } from '@/lib/constants';
+import { REPORT_MONTHS, designationOf } from '@/lib/constants';
 import { all, inList, subordinateIds } from '@/lib/db';
 import { fmtDate, isYmd, threeMonthsAgo, ymd } from '@/lib/dates';
 import { vacationDays, type VacationDay } from '@/lib/vacation';
 import DateInput from '../../DateInput';
 
 interface DcrRow { id: number; user_id: number; report_date: string; submitted_at: string; user_name: string; town: string; district: string; doctors: number; confirmed: number; joint_from: number | null; joint_name: string | null; subs: string | null; travel_km: number | null; km_status: string | null }
+/** A manager who worked jointly with an employee that day (their copy of the DCR). */
+interface JointRow { joint_from: number; report_date: string; name: string; designation: string | null; status: string }
 interface EntryRow { dcr_id: number; doctor: string; specialization: string; shop: string; confirmed_sale: number; reason: string | null }
 
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -42,6 +44,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         WHERE d.user_id IN (${inList(ids.length)}) AND d.status = 'SUBMITTED' AND d.report_date BETWEEN ? AND ? ORDER BY e.id`, ...ids, from, to)
     : [];
   const byDcr = Map.groupBy(entries, (e) => e.dcr_id);
+  // Managers each employee marked for joint work (rejected copies are deleted, so they don't show).
+  const joints = dcrs.length
+    ? await all<JointRow>(`
+        SELECT j.joint_from, j.report_date, u.name, u.designation, j.status
+        FROM dcr j JOIN users u ON u.id = j.user_id
+        WHERE j.joint_from IN (${inList(ids.length)}) AND j.report_date BETWEEN ? AND ? ORDER BY j.id`, ...ids, from, to)
+    : [];
+  const jointBy = Map.groupBy(joints, (j) => `${j.joint_from}|${j.report_date}`);
   // Holidays and approved leave days show as "On Vacation" (unless a DCR was filed that day anyway).
   const names = new Map([[user.id, user.name], ...team.map((t) => [t.id, t.name] as [number, string])]);
   const filed = new Set(dcrs.map((d) => `${d.user_id}|${d.report_date}`));
@@ -97,13 +107,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               <span className="muted">{it.vac.reason}</span>
             </div>
           </div>
-        ) : <DcrDetails key={it.dcr.id} d={it.dcr} entries={byDcr.get(it.dcr.id) ?? []} isManager={isManager} />)}
+        ) : <DcrDetails key={it.dcr.id} d={it.dcr} entries={byDcr.get(it.dcr.id) ?? []} joint={jointBy.get(`${it.dcr.user_id}|${it.dcr.report_date}`) ?? []} isManager={isManager} />)}
       </div>
     </div>
   );
 }
 
-function DcrDetails({ d, entries, isManager }: { d: DcrRow; entries: EntryRow[]; isManager: boolean }) {
+function DcrDetails({ d, entries, joint, isManager }: { d: DcrRow; entries: EntryRow[]; joint: JointRow[]; isManager: boolean }) {
   return (
     <details className="report">
       <summary>
@@ -111,6 +121,11 @@ function DcrDetails({ d, entries, isManager }: { d: DcrRow; entries: EntryRow[];
         {isManager && <span>{d.user_name}</span>}
         {d.joint_name && <span className="badge PENDING" title="Joint work: these calls are also in that employee's DCR and are counted once in the totals">JOINT WITH {d.joint_name.toUpperCase()}</span>}
         <span className="muted">{d.town}, {d.district}{d.subs ? ` → ${d.subs}` : ''}</span>
+        {joint.length > 0 && (
+          <span className="small">Joint work: {joint.map((j, i) => (
+            <span key={i}>{i > 0 && ', '}<strong>{j.name}</strong> ({designationOf(j.designation)?.key ?? '—'}){j.status === 'DRAFT' && <span className="badge PENDING" style={{ marginLeft: 4 }}>REVIEW PENDING</span>}</span>
+          ))}</span>
+        )}
         <span className="spacer" />
         {d.travel_km != null && <span className="small">{d.travel_km} km{d.km_status === 'PENDING' && <span className="badge PENDING" style={{ marginLeft: 6 }}>KM PENDING</span>}</span>}
         <span className="small">{d.doctors} doctors</span>

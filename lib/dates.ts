@@ -23,6 +23,11 @@ export function addDays(s: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Sunday is the weekly off: no DCR is filed for it. */
+export function isSunday(s: string): boolean {
+  return utc(s).getUTCDay() === 0;
+}
+
 export function addMonths(s: string, months: number): string {
   const d = utc(s);
   d.setUTCMonth(d.getUTCMonth() + months);

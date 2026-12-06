@@ -6,6 +6,7 @@ import { rejectJointDcr, submitDcr } from '../../actions';
 import SavedModal from '../SavedModal';
 import DateInput from '../../DateInput';
 import { routeKey } from '@/lib/routes';
+import { isSunday } from '@/lib/dates';
 
 export interface TownOpt { id: number; name: string; district: string; distance_km: number }
 export interface SubOpt { id: number; name: string; townId: number }
@@ -68,6 +69,13 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
   const alreadySubmitted = !review && submittedDates.includes(date);
   const draftFrom = review ? undefined : draftDates[date];
   const onVacation = vacation[date];
+  const sunday = !!date && isSunday(date);
+  // Why this date is closed for DCR: Sunday, a holiday ("Holiday — <name>") or approved leave (its leave type).
+  const offMessage = !date ? '' : sunday ? 'Sunday — weekly off. DCR not allowed.'
+    : !onVacation ? '' : onVacation.startsWith('Holiday') ? `${onVacation}. DCR not allowed.`
+    : `On approved leave (${onVacation}). DCR not allowed.`;
+  // On a closed day only the date can be changed.
+  const locked = !!offMessage;
   const doctorById = useMemo(() => new Map(doctors.map((d) => [String(d.id), d])), [doctors]);
   // Town select sized to its longest option + 2 characters (plus padding/arrow).
   const townChars = Math.max('Select territory…'.length, ...towns.map((t) => `${t.name} (${t.district})`.length)) + 2;
@@ -94,7 +102,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
     if (!townId) return 'Select the territory covered.';
     if (alreadySubmitted) return 'DCR for this date is already submitted.';
     if (draftFrom) return `A joint DCR from ${draftFrom} for this date is waiting for your review. Review it instead.`;
-    if (onVacation) return `On Vacation (${onVacation}) — DCR can't be submitted for this date.`;
+    if (offMessage) return offMessage;
     if (knownKm == null && !(Number(claimedKm) > 0)) return 'Enter the round-trip km you travelled for this route.';
     for (const [i, r] of rows.entries()) {
       const any = r.doctorId || r.confirmed || r.reason;
@@ -161,12 +169,12 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
             <label htmlFor="date">Date</label>
             <DateInput id="date" className="fit-date" disabled={!!review} value={date} min={review ? undefined : minDate} max={today} onChange={setDate} required maxMessage="DCR can't be filed for a future date." />
             {alreadySubmitted && <span className="wp-error">Already submitted for this date.</span>}
-            {!alreadySubmitted && onVacation && <span className="wp-error">On Vacation — {onVacation}. DCR not allowed.</span>}
+            {!alreadySubmitted && offMessage && <span className="wp-error">{offMessage}</span>}
             {draftFrom && <span className="wp-error">Joint DCR from {draftFrom} waiting for your review.</span>}
           </div>
           <div className="field">
             <label htmlFor="town">Territory covered</label>
-            <select id="town" className="wp-input" style={{ width: `calc(${townChars}ch + 64px)` }} value={townId} onChange={(e) => changeTown(e.target.value)} disabled={!!review} required>
+            <select id="town" className="wp-input" style={{ width: `calc(${townChars}ch + 64px)` }} value={townId} onChange={(e) => changeTown(e.target.value)} disabled={!!review || locked} required>
               <option value="">Select territory…</option>
               {towns.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.district})</option>)}
             </select>
@@ -177,7 +185,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
               <div className="joint-opts">
               {joint.map((j) => (
                 <label key={j.key} className={`joint-opt${j.name ? '' : ' disabled'}${jointWith.includes(j.key) ? ' on' : ''}`} title={j.name ? `${j.label}: ${j.name}` : `No ${j.label} assigned yet`}>
-                  <input type="checkbox" disabled={!j.name} checked={jointWith.includes(j.key)}
+                  <input type="checkbox" disabled={!j.name || locked} checked={jointWith.includes(j.key)}
                     onChange={(e) => setJointWith((w) => (e.target.checked ? [...w, j.key] : w.filter((k) => k !== j.key)))} />
                   {j.key === j.label.toUpperCase() ? j.label : j.key}{j.name && <span className="muted"> · {j.name}</span>}
                 </label>
@@ -192,7 +200,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
             <div className="sub-opts">
               {townSubs.map((s) => (
                 <label key={s.id} className={`joint-opt${subIds.includes(s.id) ? ' on' : ''}`}>
-                  <input type="checkbox" checked={subIds.includes(s.id)}
+                  <input type="checkbox" disabled={locked} checked={subIds.includes(s.id)}
                     onChange={(e) => toggleSub(s.id, e.target.checked)} />
                   {s.name}
                 </label>
@@ -204,7 +212,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
           ? <p className="travel-km">{atBase ? <>Base (headquarters) — <strong>no travel km</strong></> : <>Travel (round trip): <strong>{knownKm} km</strong></>}</p>
           : <div className="field travel-km">
               <label htmlFor="claimed-km">Round-trip km travelled</label>
-              <input id="claimed-km" className="wp-input" style={{ width: 140 }} type="number" min="1" max="2000" step="0.1" inputMode="decimal" value={claimedKm} onChange={(e) => setClaimedKm(e.target.value)} />
+              <input id="claimed-km" className="wp-input" style={{ width: 140 }} type="number" min="1" max="2000" step="0.1" inputMode="decimal" disabled={locked} value={claimedKm} onChange={(e) => setClaimedKm(e.target.value)} />
               <span className="muted small">{selfApproves ? 'New route — the km you enter is saved for this route and filled in automatically next time.' : 'New route — your manager approves the km, then it is filled in automatically next time.'}</span>
             </div>)}
         {towns.length === 0 && <p className="muted small">No territories yet — a manager must add territories first.</p>}
@@ -225,16 +233,16 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
                 <tr key={r.key}>
                   <td className="idx">{i + 1}</td>
                   <td>
-                    <select className="wp-input" value={r.doctorId} disabled={!townId} onChange={(e) => update(r.key, { doctorId: e.target.value })} aria-label={`Doctor row ${i + 1}`}>
+                    <select className="wp-input" value={r.doctorId} disabled={!townId || locked} onChange={(e) => update(r.key, { doctorId: e.target.value })} aria-label={`Doctor row ${i + 1}`}>
                       <option value="">{townId ? 'Select doctor…' : 'Select territory first'}</option>
                       {townDoctors.filter((d) => !taken.has(String(d.id))).map((d) => <option key={d.id} value={d.id}>Dr. {d.name}{subName.has(d.townId) ? ` — ${subName.get(d.townId)}` : ''}</option>)}
                     </select>
                   </td>
                   <td className="spec"><input className="wp-input" readOnly tabIndex={-1} value={doctorById.get(r.doctorId)?.specialization ?? ''} aria-label={`Speciality row ${i + 1}`} /></td>
                   <td className="spec"><input className="wp-input" readOnly tabIndex={-1} value={doctorById.get(r.doctorId)?.shop ?? ''} aria-label={`Medical store row ${i + 1}`} /></td>
-                  <td className="num"><input className="wp-input" type="number" min="0" step="1" inputMode="numeric" value={r.confirmed} onChange={(e) => update(r.key, { confirmed: e.target.value })} aria-label={`Business row ${i + 1}`} /></td>
-                  <td><input className="wp-input" maxLength={500} value={r.reason} onChange={(e) => update(r.key, { reason: e.target.value })} aria-label={`Reason row ${i + 1}`} /></td>
-                  <td><button type="button" className="wp-button ghost sm" onClick={() => remove(r.key)} disabled={rows.length <= 1} aria-label={`Remove row ${i + 1}`}>✕</button></td>
+                  <td className="num"><input className="wp-input" type="number" min="0" step="1" inputMode="numeric" disabled={locked} value={r.confirmed} onChange={(e) => update(r.key, { confirmed: e.target.value })} aria-label={`Business row ${i + 1}`} /></td>
+                  <td><input className="wp-input" maxLength={500} disabled={locked} value={r.reason} onChange={(e) => update(r.key, { reason: e.target.value })} aria-label={`Reason row ${i + 1}`} /></td>
+                  <td><button type="button" className="wp-button ghost sm" onClick={() => remove(r.key)} disabled={rows.length <= 1 || locked} aria-label={`Remove row ${i + 1}`}>✕</button></td>
                 </tr>
               );
             })}
@@ -246,12 +254,12 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
       </div>
 
       <div className="row">
-        <button type="button" className="wp-button outline" onClick={() => setRows((rs) => [...rs, blankRow()])} disabled={!townId}>+ ADD DOCTOR ROW</button>
+        <button type="button" className="wp-button outline" onClick={() => setRows((rs) => [...rs, blankRow()])} disabled={!townId || locked}>+ ADD DOCTOR ROW</button>
         <span className="spacer" />
         {error && <span className="wp-error">{error}</span>}
         {review && <button type="button" className="wp-button outline" onClick={() => router.push('/dcr')}>CANCEL</button>}
         {review && <button type="button" className="wp-button danger" disabled={pending} onClick={() => { setRejectError(''); setRejecting(true); }}>REJECT</button>}
-        <button className="wp-button" disabled={pending || !!onVacation}>{pending ? 'SUBMITTING…' : 'SUBMIT DCR'}</button>
+        <button className="wp-button" disabled={pending || locked}>{pending ? 'SUBMITTING…' : 'SUBMIT DCR'}</button>
       </div>
 
       {rejecting && review && (

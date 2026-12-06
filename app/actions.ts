@@ -8,7 +8,7 @@ import { DCR_BACKDATE_DAYS, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, 
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
 import { all, batch, first, getUser, inList, isSubordinate, jointDesignations, jointManagers, run, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
 import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorInput } from '@/lib/doctorRules';
-import { addDays, fmtDate, isYmd, nowStamp, ymd } from '@/lib/dates';
+import { addDays, fmtDate, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
 import { appUrl, sendMail } from '@/lib/mail';
 import { vacationDays } from '@/lib/vacation';
 import { hashPassword, verifyPassword } from '@/lib/password';
@@ -111,8 +111,11 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
       : `DCR for ${fmtDate(date)} is already submitted.`);
     if (!(await townsForUser(user.id)).some((t) => t.id === townId)) return fail('Select one of your towns.');
   }
+  if (isSunday(date)) return fail(`${fmtDate(date)} is a Sunday — weekly off. DCR not allowed.`);
   const [vacation] = await vacationDays([user.id], date, date);
-  if (vacation) return fail(`${fmtDate(date)} is marked On Vacation (${vacation.reason}). DCR can't be submitted.`);
+  if (vacation) return fail(vacation.reason.startsWith('Holiday')
+    ? `${fmtDate(date)}: ${vacation.reason}. DCR not allowed.`
+    : `${fmtDate(date)}: on approved leave (${vacation.reason}). DCR not allowed.`);
 
   const entries = Array.isArray(input.entries) ? input.entries : [];
   if (entries.length < MIN_DOCTORS) return fail(`At least ${MIN_DOCTORS} doctors must be reported. You added ${entries.length}.`);

@@ -111,13 +111,13 @@ export async function isSubordinate(managerId: number, userId: number): Promise<
 }
 
 /**
- * Joint-work designations for a user's DCR: the next two levels above them, up to ZSM.
- * L1 (Sales Exec) → DSM, RSM · DSM → RSM, SM · RSM → SM, ZSM · SM → ZSM · ZSM and above → none.
+ * Joint-work designations for a user's DCR: every level above them, up to ZSM.
+ * L1 (Sales Exec) → DSM, RSM, SM, ZSM · DSM → RSM, SM, ZSM · RSM → SM, ZSM · SM → ZSM · ZSM and above → none.
  */
 export function jointDesignations(designation: string | null): string[] {
   const level = designationOf(designation)?.level;
   if (!level) return [];
-  return DESIGNATIONS.filter((d) => d.level > level && d.level <= Math.min(level + 2, DCR_MAX_LEVEL)).map((d) => d.key).reverse();
+  return DESIGNATIONS.filter((d) => d.level > level && d.level <= DCR_MAX_LEVEL).map((d) => d.key).reverse();
 }
 /** Nearest active person of each of those designations up the user's reporting chain (absent when that post isn't filled). */
 export async function jointManagers(userId: number, keys: string[]): Promise<Record<string, { id: number; name: string }>> {

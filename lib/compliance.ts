@@ -1,5 +1,5 @@
 import { all, first, getUser, run, type User } from './db';
-import { daysBetween, fmtDate, nowStamp, ymd } from './dates';
+import { addDays, daysBetween, fmtDate, nowStamp, ymd } from './dates';
 import { appUrl, sendMail } from './mail';
 import { filesDcr } from './constants';
 
@@ -8,7 +8,7 @@ export const BLOCK_AFTER_DAYS = 14;
 
 /**
  * Last day the user is considered "accounted for": latest DCR, latest approved leave day
- * up to today, latest holiday up to today, the day they were unblocked, or the day the account was created.
+ * up to today, latest holiday or Sunday up to today, the day they were unblocked, or the day the account was created.
  */
 export async function lastActivity(user: User, today = ymd()): Promise<string> {
   const row = await first<{ d: string | null }>(`
@@ -19,7 +19,15 @@ export async function lastActivity(user: User, today = ymd()): Promise<string> {
       UNION ALL SELECT substr(?3, 1, 10)
       UNION ALL SELECT substr(?4, 1, 10)
     )`, user.id, today, user.unblocked_at, user.created_at);
-  return row?.d ?? today;
+  // D1 caps compound SELECTs at 5 terms, so the latest Sunday is folded in here.
+  const sunday = lastSunday(today);
+  return row?.d && row.d > sunday ? row.d : sunday;
+}
+
+/** Latest Sunday on or before the given date. */
+function lastSunday(d: string): string {
+  const [y, m, day] = d.split('-').map(Number);
+  return addDays(d, -new Date(Date.UTC(y, m - 1, day)).getUTCDay());
 }
 
 export interface DcrStatus { lastActivity: string; daysMissing: number; blocked: boolean; /** Above L4: doesn't file DCRs. */ exempt?: boolean }
