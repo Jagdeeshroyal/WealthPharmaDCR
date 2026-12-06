@@ -166,5 +166,11 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
     "statements": [
       "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
     ]
+  },
+  {
+    "name": "0020_password_resets.sql",
+    "statements": [
+      "CREATE TABLE password_resets (\n  token_hash TEXT PRIMARY KEY,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  expires_at TEXT NOT NULL,\n  created_at TEXT NOT NULL\n)"
+    ]
   }
 ];

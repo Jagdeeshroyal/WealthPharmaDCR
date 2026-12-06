@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import Link from 'next/link';
 import { login } from '../actions';
 import PasswordInput from '../PasswordInput';
 
@@ -18,6 +19,7 @@ export default function LoginForm() {
       </div>
       {state && !state.ok && <div className="wp-error">{state.error}</div>}
       <button className="wp-button" disabled={pending}>{pending ? 'SIGNING IN…' : 'SIGN IN'}</button>
+      <Link href="/forgot-password" className="wp-link" style={{ alignSelf: 'center' }}>Forgot password?</Link>
     </form>
   );
 }

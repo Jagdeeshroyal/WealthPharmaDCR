@@ -29,3 +29,8 @@ export async function verifyPassword(password: string, stored: string): Promise<
 export function randomToken(): string {
   return toHex(crypto.getRandomValues(new Uint8Array(32)));
 }
+
+/** SHA-256 hex, for storing one-time tokens without keeping the token itself. */
+export async function sha256Hex(text: string): Promise<string> {
+  return toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}

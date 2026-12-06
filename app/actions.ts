@@ -11,8 +11,9 @@ import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorI
 import { addDays, daysBetween, fmtDate, hourNow, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
 import { appUrl, sendMail } from '@/lib/mail';
 import { vacationDays } from '@/lib/vacation';
-import { hashPassword, verifyPassword } from '@/lib/password';
+import { hashPassword, randomToken, sha256Hex, verifyPassword } from '@/lib/password';
 import { routeKey, type KmStatus } from '@/lib/routes';
+import { resetTokenUser } from '@/lib/passwordReset';
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -48,6 +49,47 @@ export async function changePassword(input: { current: string; next: string }): 
   await run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', await hashPassword(next), user.id);
   await endOtherSessions(user.id);
   return { ok: true, message: 'Password changed. Other devices have been signed out.' };
+}
+
+/* ---------- Forgot password ---------- */
+
+const RESET_MINUTES = 30;
+const RESET_RESEND_MS = 2 * 60 * 1000;
+const sameName = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Emails a one-time reset link when the employee ID, email and full name all match an active user. */
+export async function requestPasswordReset(input: { employeeId: string; email: string; name: string }): Promise<Result> {
+  const employeeId = str(input.employeeId, 30).toLowerCase(), email = str(input.email, 200).toLowerCase(), name = str(input.name, 100);
+  if (!employeeId || !email || !name) return fail('Please fill in all the details.');
+  const user = await first<{ id: number; name: string; email: string }>(
+    'SELECT id, name, email FROM users WHERE username = ? AND lower(email) = ? AND active = 1', employeeId, email);
+  if (!user || !sameName(user.name, name)) return fail('Please check the details provided.');
+  const now = Date.now();
+  const sent = { ok: true as const, message: `A password reset link has been sent to ${user.email}. It is valid for ${RESET_MINUTES} minutes.` };
+  // Don't send a second email if one went out moments ago.
+  if (await first('SELECT 1 FROM password_resets WHERE user_id = ? AND created_at > ?', user.id, new Date(now - RESET_RESEND_MS).toISOString())) return sent;
+  const token = randomToken();
+  await batch([
+    await stmt('DELETE FROM password_resets WHERE user_id = ? OR expires_at <= ?', user.id, new Date(now).toISOString()),
+    await stmt('INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
+      await sha256Hex(token), user.id, new Date(now + RESET_MINUTES * 60 * 1000).toISOString(), new Date(now).toISOString()),
+  ]);
+  await sendMail({ to: user.email, subject: 'Reset your Wealth Pharma DCR password',
+    text: `Hello ${user.name},\n\nWe received a request to reset your password. Open this link to choose a new one (valid for ${RESET_MINUTES} minutes):\n\n${await appUrl(`/reset-password?token=${token}`)}\n\nIf you did not ask for this, ignore this email; your password will not change.` });
+  return sent;
+}
+
+export async function resetPasswordWithToken(input: { token: string; next: string }): Promise<Result> {
+  const next = typeof input.next === 'string' ? input.next : '';
+  if (next.length < 8) return fail('New password must be at least 8 characters.');
+  const userId = await resetTokenUser(input.token);
+  if (!userId) return fail('This reset link is invalid or has expired. Please request a new one.');
+  await batch([
+    await stmt('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', await hashPassword(next), userId),
+    await stmt('DELETE FROM password_resets WHERE user_id = ?', userId),
+    await stmt('DELETE FROM sessions WHERE user_id = ?', userId),
+  ]);
+  return { ok: true, message: 'Your password has been reset. You can now sign in.' };
 }
 
 /* ---------- DCR ---------- */
