@@ -153,5 +153,12 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "UPDATE users SET designation = 'DSM' WHERE designation = 'MANAGER'",
       "UPDATE users SET designation = 'RSM' WHERE designation = 'RM'"
     ]
+  },
+  {
+    "name": "0018_dcr_corrections.sql",
+    "statements": [
+      "CREATE TABLE dcr_corrections (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  report_date TEXT NOT NULL,\n  action TEXT NOT NULL CHECK (action IN ('UNLOCK','DELETE')),\n  reason TEXT NOT NULL,\n  by_id INTEGER NOT NULL REFERENCES users(id),\n  created_at TEXT NOT NULL,\n  done_at TEXT\n)",
+      "CREATE INDEX idx_dcr_corrections_open ON dcr_corrections(user_id, report_date, done_at)"
+    ]
   }
 ];

@@ -6,8 +6,9 @@ import { redirect } from 'next/navigation';
 import { all, inList, jointDesignations, jointManagers, townsForUser } from '@/lib/db';
 import { addDays, fmtDate, ymd } from '@/lib/dates';
 import { vacationDays } from '@/lib/vacation';
-import DcrForm, { type DoctorOpt, type ReviewDraft, type SubOpt } from './DcrForm';
+import DcrForm, { type DoctorOpt, type EditDcr, type ReviewDraft, type SubOpt } from './DcrForm';
 
+interface CorrectionRow { id: number; report_date: string; town: string; reason: string; by_name: string }
 interface DraftRow { id: number; report_date: string; town_id: number; town: string; district: string; distance_km: number; from_name: string; doctors: number; confirmed: number }
 
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -46,8 +47,22 @@ export default async function DcrPage({ searchParams }: { searchParams: Promise<
            COUNT(e.id) AS doctors, COALESCE(SUM(e.confirmed_sale), 0) AS confirmed
     FROM dcr d JOIN users u ON u.id = d.joint_from JOIN towns t ON t.id = d.town_id LEFT JOIN dcr_entries e ON e.dcr_id = d.id
     WHERE d.user_id = ? AND d.status = 'DRAFT' GROUP BY d.id ORDER BY d.report_date`, user.id);
+  // Own DCRs a superior unlocked for correction, and days whose DCR a superior deleted (to be filed again).
+  const [unlocked, reopened] = await Promise.all([
+    all<CorrectionRow>(`
+      SELECT d.id, d.report_date, t.name AS town, c.reason, b.name AS by_name
+      FROM dcr_corrections c JOIN dcr d ON d.user_id = c.user_id AND d.report_date = c.report_date AND d.status = 'SUBMITTED'
+      JOIN towns t ON t.id = d.town_id JOIN users b ON b.id = c.by_id
+      WHERE c.user_id = ? AND c.action = 'UNLOCK' AND c.done_at IS NULL GROUP BY d.id ORDER BY d.report_date`, user.id),
+    all<Omit<CorrectionRow, 'town'>>(`
+      SELECT c.id, c.report_date, c.reason, b.name AS by_name FROM dcr_corrections c JOIN users b ON b.id = c.by_id
+      WHERE c.user_id = ? AND c.action = 'DELETE' AND c.done_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM dcr d WHERE d.user_id = c.user_id AND d.report_date = c.report_date) ORDER BY c.report_date`, user.id),
+  ]);
   const sp = await searchParams;
   const reviewing = drafts.find((d) => String(d.id) === sp.review);
+  const editing = reviewing ? undefined : unlocked.find((d) => String(d.id) === sp.edit);
+  const reopenDate = reopened.find((r) => r.report_date === sp.date)?.report_date;
 
   let review: ReviewDraft | undefined;
   let towns = await townsForUser(user.id);
@@ -64,6 +79,26 @@ export default async function DcrPage({ searchParams }: { searchParams: Promise<
     };
     towns = [{ id: reviewing.town_id, name: reviewing.town, district: reviewing.district, distance_km: reviewing.distance_km }];
   }
+  let edit: EditDcr | undefined;
+  if (editing) {
+    const [dcr, rows, subRows] = await Promise.all([
+      all<{ town_id: number; name: string; district: string; distance_km: number }>(
+        'SELECT d.town_id, t.name, t.district, t.distance_km FROM dcr d JOIN towns t ON t.id = d.town_id WHERE d.id = ?', editing.id),
+      all<{ doctor_id: number; confirmed_sale: number; reason: string | null }>(
+        'SELECT doctor_id, confirmed_sale, reason FROM dcr_entries WHERE dcr_id = ? ORDER BY id', editing.id),
+      all<{ town_id: number }>('SELECT town_id FROM dcr_sub_territories WHERE dcr_id = ?', editing.id),
+    ]);
+    const t = dcr[0];
+    edit = {
+      id: editing.id, date: editing.report_date, townId: t.town_id, byName: editing.by_name, reason: editing.reason,
+      subIds: subRows.map((r) => r.town_id),
+      rows: rows.map((r) => ({ doctorId: String(r.doctor_id), confirmed: String(r.confirmed_sale), reason: r.reason ?? '' })),
+    };
+    // The DCR's territory stays selectable even if it is no longer assigned to the user.
+    if (!towns.some((x) => x.id === t.town_id)) towns = [...towns, { id: t.town_id, name: t.name, district: t.district, distance_km: t.distance_km }];
+  }
+  // Re-filing a deleted day may be past the usual backdate window.
+  const formMin = reopened.reduce((m, r) => (r.report_date < m ? r.report_date : m), minDate);
 
   const townIds = towns.map((t) => t.id);
   const jointKeys = jointDesignations(user.designation);
@@ -83,11 +118,48 @@ export default async function DcrPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="stack">
       <div className="page-head">
-        <h1>{review ? 'Review Joint DCR' : 'Daily Call Record'}</h1>
+        <h1>{review ? 'Review Joint DCR' : edit ? 'Correct DCR' : 'Daily Call Record'}</h1>
         <p>{review
           ? <>Filed by {review.fromName} for {fmtDate(review.date)}. Check the calls, correct anything wrong, then submit — or reject it.</>
+          : edit ? <>{edit.byName} unlocked your DCR for {fmtDate(edit.date)} ({edit.reason}). Make the changes and save — it locks again after saving.</>
           : <>Select the territory you covered and any sub-territories you visited, then add at least {MIN_DOCTORS} doctors you met.</>}</p>
       </div>
+      {!review && !edit && unlocked.length > 0 && (
+        <section>
+          <h2>DCRs unlocked for correction ({unlocked.length})</h2>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Territory</th><th>Unlocked by</th><th>Reason</th><th></th></tr></thead>
+              <tbody>
+                {unlocked.map((d) => (
+                  <tr key={d.id}>
+                    <td>{fmtDate(d.report_date)}</td><td>{d.town}</td><td>{d.by_name}</td><td>{d.reason}</td>
+                    <td><Link className="wp-button sm" href={`/dcr?edit=${d.id}`}>EDIT</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {!review && !edit && reopened.length > 0 && (
+        <section>
+          <h2>Deleted DCRs to file again ({reopened.length})</h2>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Deleted by</th><th>Reason</th><th></th></tr></thead>
+              <tbody>
+                {reopened.map((r) => (
+                  <tr key={r.id}>
+                    <td>{fmtDate(r.report_date)}</td><td>{r.by_name}</td><td>{r.reason}</td>
+                    <td><Link className="wp-button sm" href={`/dcr?date=${r.report_date}`}>RE-ENTER</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {!review && status.daysMissing >= REMIND_AFTER_DAYS && (
         <div className="notice warn">
           No DCR submitted for <strong>{status.daysMissing} days</strong>. DCR will be blocked after {BLOCK_AFTER_DAYS} days without a submission.
@@ -112,8 +184,8 @@ export default async function DcrPage({ searchParams }: { searchParams: Promise<
           </div>
         </section>
       )}
-      <DcrForm key={review?.id ?? 'new'} today={today} minDate={minDate} towns={towns} baseTownId={user.base_town_id} selfApproves={selfApprovesKm(user)} subs={subs} routes={Object.fromEntries(routes.map((r) => [r.route_key, r.round_trip_km]))} doctors={doctors} submittedDates={submitted.map((r) => r.report_date)} minDoctors={MIN_DOCTORS}
-        joint={review ? [] : joint} review={review}
+      <DcrForm key={review ? `r${review.id}` : edit ? `e${edit.id}` : `n${reopenDate ?? ''}`} today={today} minDate={formMin} initialDate={reopenDate} towns={towns} baseTownId={user.base_town_id} selfApproves={selfApprovesKm(user)} subs={subs} routes={Object.fromEntries(routes.map((r) => [r.route_key, r.round_trip_km]))} doctors={doctors} submittedDates={submitted.map((r) => r.report_date)} minDoctors={MIN_DOCTORS}
+        joint={review || edit ? [] : joint} review={review} edit={edit}
         draftDates={Object.fromEntries(drafts.map((d) => [d.report_date, d.from_name]))}
         vacation={Object.fromEntries(vacation.map((v) => [v.date, v.reason]))} />
     </div>

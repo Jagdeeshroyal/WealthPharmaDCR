@@ -16,6 +16,8 @@ export interface DoctorOpt { id: number; name: string; specialization: string; s
 interface Row { key: number; doctorId: string; confirmed: string; reason: string }
 /** A joint-work DCR an employee filed for this user, opened for review. */
 export interface ReviewDraft { id: number; date: string; townId: number; fromName: string; subIds: number[]; rows: Omit<Row, 'key'>[] }
+/** The user's own DCR a superior unlocked for correction: date fixed, everything else editable. */
+export interface EditDcr { id: number; date: string; townId: number; byName: string; reason: string; subIds: number[]; rows: Omit<Row, 'key'>[] }
 
 const INITIAL_ROWS = 12; // rows shown on load; only filled rows are submitted (min is minDoctors)
 let nextKey = 1;
@@ -23,7 +25,7 @@ const blankRow = (): Row => ({ key: nextKey++, doctorId: '', confirmed: '', reas
 const blankRows = (n: number) => Array.from({ length: n }, blankRow);
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
-export default function DcrForm({ today, minDate, towns, subs, routes, baseTownId, selfApproves, doctors, submittedDates, minDoctors, vacation, joint, review, draftDates }: {
+export default function DcrForm({ today, minDate, initialDate, edit, towns, subs, routes, baseTownId, selfApproves, doctors, submittedDates, minDoctors, vacation, joint, review, draftDates }: {
   today: string; minDate: string; towns: TownOpt[]; doctors: DoctorOpt[]; submittedDates: string[]; minDoctors: number;
   /** Sub-territories of the user's territories. */
   subs: SubOpt[];
@@ -39,16 +41,21 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
   joint: JointOpt[];
   /** When set, the form edits this draft: date and territory are fixed. */
   review?: ReviewDraft;
+  /** When set, the form corrects this unlocked DCR. */
+  edit?: EditDcr;
+  /** Date to open the form on (a day whose DCR was deleted, to file again). */
+  initialDate?: string;
   /** date → employee name: a joint DCR for that date is waiting for review. */
   draftDates: Record<string, string>;
 }) {
   const router = useRouter();
-  const [date, setDate] = useState(review?.date ?? today);
-  const [townId, setTownId] = useState(review ? String(review.townId) : '');
+  const loaded = review ?? edit;
+  const [date, setDate] = useState(loaded?.date ?? initialDate ?? today);
+  const [townId, setTownId] = useState(loaded ? String(loaded.townId) : '');
   const [jointWith, setJointWith] = useState<string[]>([]);
-  const [subIds, setSubIds] = useState<number[]>(review?.subIds ?? []);
+  const [subIds, setSubIds] = useState<number[]>(loaded?.subIds ?? []);
   const [claimedKm, setClaimedKm] = useState('');
-  const [rows, setRows] = useState<Row[]>(() => (review ? review.rows.map((r) => ({ ...r, key: nextKey++ })) : blankRows(INITIAL_ROWS)));
+  const [rows, setRows] = useState<Row[]>(() => (loaded ? loaded.rows.map((r) => ({ ...r, key: nextKey++ })) : blankRows(INITIAL_ROWS)));
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
@@ -66,8 +73,8 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
   const subName = useMemo(() => new Map(subs.map((s) => [s.id, s.name])), [subs]);
   const filled = rows.filter((r) => r.doctorId);
   const totalBusiness = filled.reduce((t, r) => t + (Number(r.confirmed) || 0), 0);
-  const alreadySubmitted = !review && submittedDates.includes(date);
-  const draftFrom = review ? undefined : draftDates[date];
+  const alreadySubmitted = !loaded && submittedDates.includes(date);
+  const draftFrom = loaded ? undefined : draftDates[date];
   const onVacation = vacation[date];
   const sunday = !!date && isSunday(date);
   // Why this date is closed for DCR: Sunday, a holiday ("Holiday — <name>") or approved leave (its leave type).
@@ -125,6 +132,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
         townId: Number(townId),
         jointWith,
         reviewId: review?.id,
+        editId: edit?.id,
         subTerritoryIds: subIds,
         claimedKm: knownKm == null ? Number(claimedKm) : undefined,
         entries: filled.map((r) => ({ doctorId: Number(r.doctorId), confirmedSale: Number(r.confirmed), reason: r.reason })),
@@ -148,7 +156,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
 
   const onOk = () => {
     setSaved(false);
-    if (review) {
+    if (loaded || initialDate) {
       router.push('/dcr');
       router.refresh();
       return;
@@ -167,7 +175,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
         <div className="fit-row">
           <div className="field">
             <label htmlFor="date">Date</label>
-            <DateInput id="date" className="fit-date" disabled={!!review} value={date} min={review ? undefined : minDate} max={today} onChange={setDate} required maxMessage="DCR can't be filed for a future date." />
+            <DateInput id="date" className="fit-date" disabled={!!loaded} value={date} min={loaded ? undefined : minDate} max={today} onChange={setDate} required maxMessage="DCR can't be filed for a future date." />
             {alreadySubmitted && <span className="wp-error">Already submitted for this date.</span>}
             {!alreadySubmitted && offMessage && <span className="wp-error">{offMessage}</span>}
             {draftFrom && <span className="wp-error">Joint DCR from {draftFrom} waiting for your review.</span>}
@@ -257,9 +265,9 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
         <button type="button" className="wp-button outline" onClick={() => setRows((rs) => [...rs, blankRow()])} disabled={!townId || locked}>+ ADD DOCTOR ROW</button>
         <span className="spacer" />
         {error && <span className="wp-error">{error}</span>}
-        {review && <button type="button" className="wp-button outline" onClick={() => router.push('/dcr')}>CANCEL</button>}
+        {loaded && <button type="button" className="wp-button outline" onClick={() => router.push('/dcr')}>CANCEL</button>}
         {review && <button type="button" className="wp-button danger" disabled={pending} onClick={() => { setRejectError(''); setRejecting(true); }}>REJECT</button>}
-        <button className="wp-button" disabled={pending || locked}>{pending ? 'SUBMITTING…' : 'SUBMIT DCR'}</button>
+        <button className="wp-button" disabled={pending || locked}>{pending ? 'SUBMITTING…' : edit ? 'SAVE DCR' : 'SUBMIT DCR'}</button>
       </div>
 
       {rejecting && review && (
@@ -277,7 +285,7 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
         </div>
       )}
 
-      {saved && <SavedModal message={review ? 'Joint DCR submitted.' : 'Your DCR has been submitted.'} onOk={onOk} />}
+      {saved && <SavedModal message={review ? 'Joint DCR submitted.' : edit ? 'DCR corrected and saved.' : 'Your DCR has been submitted.'} onOk={onOk} />}
     </form>
   );
 }

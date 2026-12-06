@@ -4,8 +4,9 @@ import { all, inList, subordinateIds } from '@/lib/db';
 import { fmtDate, isYmd, threeMonthsAgo, ymd } from '@/lib/dates';
 import { vacationDays, type VacationDay } from '@/lib/vacation';
 import DateInput from '../../DateInput';
+import DcrCorrection from './DcrCorrection';
 
-interface DcrRow { id: number; user_id: number; report_date: string; submitted_at: string; user_name: string; town: string; district: string; doctors: number; confirmed: number; joint_from: number | null; joint_name: string | null; subs: string | null; travel_km: number | null; km_status: string | null }
+interface DcrRow { id: number; user_id: number; report_date: string; submitted_at: string; user_name: string; town: string; district: string; doctors: number; confirmed: number; joint_from: number | null; joint_name: string | null; subs: string | null; travel_km: number | null; km_status: string | null; unlocked: number }
 /** A manager who worked jointly with an employee that day (their copy of the DCR). */
 interface JointRow { joint_from: number; report_date: string; name: string; designation: string | null; status: string }
 interface EntryRow { dcr_id: number; doctor: string; specialization: string; shop: string; confirmed_sale: number; reason: string | null }
@@ -31,7 +32,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ? await all<DcrRow>(`
         SELECT d.id, d.user_id, d.report_date, d.submitted_at, u.name AS user_name, t.name AS town, t.district,
                COUNT(e.id) AS doctors, COALESCE(SUM(e.confirmed_sale),0) AS confirmed, d.joint_from, j.name AS joint_name, d.travel_km, d.km_status,
-               (SELECT GROUP_CONCAT(s.name, ', ') FROM dcr_sub_territories ds JOIN towns s ON s.id = ds.town_id WHERE ds.dcr_id = d.id) AS subs
+               (SELECT GROUP_CONCAT(s.name, ', ') FROM dcr_sub_territories ds JOIN towns s ON s.id = ds.town_id WHERE ds.dcr_id = d.id) AS subs,
+               EXISTS (SELECT 1 FROM dcr_corrections c WHERE c.user_id = d.user_id AND c.report_date = d.report_date AND c.action = 'UNLOCK' AND c.done_at IS NULL) AS unlocked
         FROM dcr d JOIN users u ON u.id = d.user_id LEFT JOIN users j ON j.id = d.joint_from JOIN towns t ON t.id = d.town_id LEFT JOIN dcr_entries e ON e.dcr_id = d.id
         WHERE d.user_id IN (${inList(ids.length)}) AND d.status = 'SUBMITTED' AND d.report_date BETWEEN ? AND ?
         GROUP BY d.id ORDER BY d.report_date DESC, u.name`, ...ids, from, to)
@@ -107,18 +109,19 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               <span className="muted">{it.vac.reason}</span>
             </div>
           </div>
-        ) : <DcrDetails key={it.dcr.id} d={it.dcr} entries={byDcr.get(it.dcr.id) ?? []} joint={jointBy.get(`${it.dcr.user_id}|${it.dcr.report_date}`) ?? []} isManager={isManager} />)}
+        ) : <DcrDetails key={it.dcr.id} d={it.dcr} entries={byDcr.get(it.dcr.id) ?? []} joint={jointBy.get(`${it.dcr.user_id}|${it.dcr.report_date}`) ?? []} isManager={isManager} canCorrect={it.dcr.user_id !== user.id} />)}
       </div>
     </div>
   );
 }
 
-function DcrDetails({ d, entries, joint, isManager }: { d: DcrRow; entries: EntryRow[]; joint: JointRow[]; isManager: boolean }) {
+function DcrDetails({ d, entries, joint, isManager, canCorrect }: { d: DcrRow; entries: EntryRow[]; joint: JointRow[]; isManager: boolean; canCorrect: boolean }) {
   return (
     <details className="report">
       <summary>
         <strong>{fmtDate(d.report_date)}</strong>
         {isManager && <span>{d.user_name}</span>}
+        {!!d.unlocked && <span className="badge PENDING">UNLOCKED FOR CORRECTION</span>}
         {d.joint_name && <span className="badge PENDING" title="Joint work: these calls are also in that employee's DCR and are counted once in the totals">JOINT WITH {d.joint_name.toUpperCase()}</span>}
         <span className="muted">{d.town}, {d.district}{d.subs ? ` → ${d.subs}` : ''}</span>
         {joint.length > 0 && (
@@ -141,7 +144,10 @@ function DcrDetails({ d, entries, joint, isManager }: { d: DcrRow; entries: Entr
           </tbody>
         </table>
       </div>
-      <div className="small muted" style={{ padding: '10px 18px' }}>Submitted {d.submitted_at}</div>
+      <div className="row small muted" style={{ padding: '10px 18px' }}>
+        <span>Submitted {d.submitted_at}</span>
+        {canCorrect && <><span className="spacer" /><DcrCorrection dcrId={d.id} name={d.user_name} date={fmtDate(d.report_date)} unlocked={!!d.unlocked} /></>}
+      </div>
     </details>
   );
 }

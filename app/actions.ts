@@ -64,6 +64,8 @@ export interface DcrInput {
   subTerritoryIds?: number[];
   /** Round-trip km the user travelled, needed only when the route combination isn't known yet. */
   claimedKm?: number;
+  /** Re-saving the user's own DCR that a superior unlocked: its date is kept, everything else is replaced. */
+  editId?: number;
 }
 
 const MAX_KM = 2000;
@@ -88,6 +90,11 @@ async function travelFor(townId: number, subIds: number[], claimedKm: unknown, b
 type Draft = { id: number; report_date: string; town_id: number; joint_from: number };
 const findDraft = (id: number, userId: number) =>
   first<Draft>("SELECT id, report_date, town_id, joint_from FROM dcr WHERE id = ? AND user_id = ? AND status = 'DRAFT'", id, userId);
+/** The user's submitted DCR with an open UNLOCK from a superior. */
+const findUnlocked = (id: number, userId: number) =>
+  first<{ id: number; report_date: string; town_id: number; by_id: number }>(`SELECT d.id, d.report_date, d.town_id, c.by_id FROM dcr d
+    JOIN dcr_corrections c ON c.user_id = d.user_id AND c.report_date = d.report_date AND c.action = 'UNLOCK' AND c.done_at IS NULL
+    WHERE d.id = ? AND d.user_id = ? AND d.status = 'SUBMITTED' ORDER BY c.id DESC`, id, userId);
 
 export async function submitDcr(input: DcrInput): Promise<Result> {
   const user = await requireUser();
@@ -97,14 +104,20 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
 
   const draft = input.reviewId != null ? await findDraft(input.reviewId, user.id) : null;
   if (input.reviewId != null && !draft) return fail('This joint DCR was not found or is already reviewed.');
-  const date = draft?.report_date ?? input.date;
+  const edit = !draft && input.editId != null ? await findUnlocked(input.editId, user.id) : null;
+  if (!draft && input.editId != null && !edit) return fail('This DCR is not unlocked for editing. Ask your superior to unlock it.');
+  const date = draft?.report_date ?? edit?.report_date ?? input.date;
   const townId = draft?.town_id ?? input.townId;
 
   const today = ymd();
-  if (!draft) {
+  if (edit) {
+    if (townId !== edit.town_id && !(await townsForUser(user.id)).some((t) => t.id === townId)) return fail('Select one of your towns.');
+  } else if (!draft) {
     if (!isYmd(date)) return fail('Select a valid date.');
     if (date > today) return fail('DCR cannot be submitted for a future date.');
-    if (date < addDays(today, -DCR_BACKDATE_DAYS)) return fail(`DCR can only be submitted for the last ${DCR_BACKDATE_DAYS} days.`);
+    // A day whose DCR a superior deleted can be re-filed even if it is past the backdate window.
+    const reopened = await first("SELECT 1 FROM dcr_corrections WHERE user_id = ? AND report_date = ? AND action = 'DELETE' AND done_at IS NULL", user.id, date);
+    if (!reopened && date < addDays(today, -DCR_BACKDATE_DAYS)) return fail(`DCR can only be submitted for the last ${DCR_BACKDATE_DAYS} days.`);
     const existing = await first<{ status: string }>('SELECT status FROM dcr WHERE user_id = ? AND report_date = ?', user.id, date);
     if (existing) return fail(existing.status === 'DRAFT'
       ? `A joint DCR for ${fmtDate(date)} is waiting for your review. Review it instead.`
@@ -142,11 +155,11 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
   const selfApproved = travel.status === 'PENDING' && selfApprovesKm(user);
   if (selfApproved) travel.status = 'APPROVED';
 
-  // Joint work isn't offered when reviewing a draft.
-  const jointKeys = draft ? [] : jointDesignations(user.designation);
+  // Joint work isn't offered when reviewing a draft or correcting an unlocked DCR.
+  const jointKeys = draft || edit ? [] : jointDesignations(user.designation);
   const joint = await jointManagers(user.id, jointKeys);
   const jointTo: { id: number; name: string }[] = [];
-  for (const k of new Set(!draft && Array.isArray(input.jointWith) ? input.jointWith : [])) {
+  for (const k of new Set(!draft && !edit && Array.isArray(input.jointWith) ? input.jointWith : [])) {
     if (!jointKeys.includes(k)) return fail(`Joint work with ${designationOf(k)?.label ?? k} is not allowed for your role.`);
     const m = joint[k];
     if (!m) return fail(`No ${designationOf(k)?.label ?? k} in your reporting line.`);
@@ -170,6 +183,10 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
   const own = draft
     ? [await stmt('DELETE FROM dcr_entries WHERE dcr_id = ?', draft.id), await stmt('DELETE FROM dcr_sub_territories WHERE dcr_id = ?', draft.id),
         await stmt("UPDATE dcr SET status = 'SUBMITTED', submitted_at = ?, route_key = ?, travel_km = ?, km_status = ? WHERE id = ?", stamp, travel.key, travel.km, travel.status, draft.id)]
+    : edit
+    ? [await stmt('DELETE FROM dcr_entries WHERE dcr_id = ?', edit.id), await stmt('DELETE FROM dcr_sub_territories WHERE dcr_id = ?', edit.id),
+        await stmt('UPDATE dcr SET town_id = ?, submitted_at = ?, route_key = ?, travel_km = ?, km_status = ?, km_decided_by = NULL WHERE id = ?',
+          townId, stamp, travel.key, travel.km, travel.status, edit.id)]
     : [await stmt("INSERT INTO dcr (user_id, report_date, town_id, submitted_at, status, route_key, travel_km, km_status) VALUES (?, ?, ?, ?, 'SUBMITTED', ?, ?, ?)",
         user.id, date, townId, stamp, travel.key, travel.km, travel.status)];
   const drafts = await Promise.all(jointTo.map(async (m) => [
@@ -186,7 +203,15 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
     ? [await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', user.manager_id,
         `${user.name} claimed ${travel.km} km for ${fmtDate(date)} on a route that isn't in Manage → Routes. Approve it under Team → Travel km to approve.`, stamp)]
     : [];
-  await batch([...own, ...(await insertEntries(user.id)), ...(await insertSubs(user.id)), ...drafts.flat(), ...notice, ...claim, ...route]);
+  // Saving an unlocked DCR or re-filing a deleted one closes the correction and tells the superior.
+  const opened = draft ? [] : await all<{ by_id: number; action: string }>(
+    'SELECT by_id, action FROM dcr_corrections WHERE user_id = ? AND report_date = ? AND done_at IS NULL', user.id, date);
+  const corrected = opened.length
+    ? [await stmt('UPDATE dcr_corrections SET done_at = ? WHERE user_id = ? AND report_date = ? AND done_at IS NULL', stamp, user.id, date),
+        ...(await Promise.all([...new Set(opened.map((o) => o.by_id))].map((by) => stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', by,
+          `${user.name} ${edit ? 'corrected and saved' : 're-filed'} the DCR for ${fmtDate(date)}.`, stamp))))]
+    : [];
+  await batch([...own, ...(await insertEntries(user.id)), ...(await insertSubs(user.id)), ...drafts.flat(), ...notice, ...claim, ...route, ...corrected]);
 
   for (const m of jointTo) {
     const mgr = await getUser(m.id);
@@ -194,7 +219,80 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
       text: `Dear ${mgr.name},\n\n${user.name} filed a DCR for ${fmtDate(date)} with joint work with you. Please check the calls, correct anything wrong and submit it (or reject it):\n${await appUrl('/dcr')}\n\nWealth Pharma DCR` });
   }
   revalidatePath('/', 'layout');
-  return { ok: true, message: draft ? 'Joint DCR submitted.' : undefined };
+  return { ok: true, message: draft ? 'Joint DCR submitted.' : edit ? 'DCR corrected and saved.' : undefined };
+}
+
+/** A superior's correction of a team member's submitted DCR for one day: unlock it for editing, or delete it. */
+async function correctable(dcrId: number, reasonInput: string) {
+  const me = await requireManager();
+  const reason = str(reasonInput, 500);
+  if (reason.length < 5) return { error: 'Enter the reason (at least 5 characters).' } as const;
+  const d = await first<{ id: number; user_id: number; report_date: string }>("SELECT id, user_id, report_date FROM dcr WHERE id = ? AND status = 'SUBMITTED'", dcrId);
+  if (!d) return { error: 'This DCR was not found.' } as const;
+  if (!(await isSubordinate(me.id, d.user_id))) return { error: 'You can only correct DCRs of your team.' } as const;
+  const emp = await getUser(d.user_id);
+  if (!emp) return { error: 'User not found.' } as const;
+  return { me, reason, d, emp } as const;
+}
+
+export async function unlockDcr(dcrId: number, reasonInput: string): Promise<Result> {
+  const c = await correctable(dcrId, reasonInput);
+  if ('error' in c) return fail(c.error!);
+  const { me, reason, d, emp } = c;
+  if (await first("SELECT 1 FROM dcr_corrections WHERE user_id = ? AND report_date = ? AND action = 'UNLOCK' AND done_at IS NULL", d.user_id, d.report_date))
+    return fail('This DCR is already unlocked.');
+  const stamp = nowStamp();
+  await batch([
+    await stmt("INSERT INTO dcr_corrections (user_id, report_date, action, reason, by_id, created_at) VALUES (?, ?, 'UNLOCK', ?, ?, ?)", d.user_id, d.report_date, reason, me.id, stamp),
+    await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', d.user_id,
+      `${me.name} unlocked your DCR for ${fmtDate(d.report_date)} so you can correct it (${reason}). Open it from the DCR tab, fix it and save.`, stamp),
+  ]);
+  await sendMail({ to: emp.email, cc: me.email, subject: `DCR unlocked for correction: ${fmtDate(d.report_date)}`,
+    text: `Dear ${emp.name},
+
+${me.name} unlocked your DCR for ${fmtDate(d.report_date)} so you can correct it.
+
+Reason: ${reason}
+
+Open it, make the changes and save:
+${await appUrl(`/dcr?edit=${d.id}`)}
+
+Wealth Pharma DCR` });
+  revalidatePath('/', 'layout');
+  return { ok: true, message: `DCR of ${emp.name} for ${fmtDate(d.report_date)} unlocked for editing.` };
+}
+
+export async function deleteDcr(dcrId: number, reasonInput: string): Promise<Result> {
+  const c = await correctable(dcrId, reasonInput);
+  if ('error' in c) return fail(c.error!);
+  const { me, reason, d, emp } = c;
+  const stamp = nowStamp();
+  // Joint copies still waiting for a manager's review came from this DCR: they go too. Submitted copies are the managers' own DCRs and stay.
+  const drafts = await all<{ id: number }>("SELECT id FROM dcr WHERE joint_from = ? AND report_date = ? AND status = 'DRAFT'", d.user_id, d.report_date);
+  const ids = [d.id, ...drafts.map((r) => r.id)];
+  await batch([
+    await stmt(`DELETE FROM dcr_entries WHERE dcr_id IN (${inList(ids.length)})`, ...ids),
+    await stmt(`DELETE FROM dcr_sub_territories WHERE dcr_id IN (${inList(ids.length)})`, ...ids),
+    await stmt(`DELETE FROM dcr WHERE id IN (${inList(ids.length)})`, ...ids),
+    // An open unlock for that day is replaced by the delete.
+    await stmt('UPDATE dcr_corrections SET done_at = ? WHERE user_id = ? AND report_date = ? AND done_at IS NULL', stamp, d.user_id, d.report_date),
+    await stmt("INSERT INTO dcr_corrections (user_id, report_date, action, reason, by_id, created_at) VALUES (?, ?, 'DELETE', ?, ?, ?)", d.user_id, d.report_date, reason, me.id, stamp),
+    await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', d.user_id,
+      `${me.name} deleted your DCR for ${fmtDate(d.report_date)} (${reason}). Please file that day again from the DCR tab.`, stamp),
+  ]);
+  await sendMail({ to: emp.email, cc: me.email, subject: `DCR deleted: ${fmtDate(d.report_date)} — please re-enter`,
+    text: `Dear ${emp.name},
+
+${me.name} deleted your DCR for ${fmtDate(d.report_date)}.
+
+Reason: ${reason}
+
+Please file the DCR for that day again:
+${await appUrl(`/dcr?date=${d.report_date}`)}
+
+Wealth Pharma DCR` });
+  revalidatePath('/', 'layout');
+  return { ok: true, message: `DCR of ${emp.name} for ${fmtDate(d.report_date)} deleted. They can file it again.` };
 }
 
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
