@@ -9,11 +9,12 @@ export const MANDATORY_HOLIDAYS = 10;
 
 /** Sales hierarchy, top to bottom. Level 1 is the field sales team; each layer above adds one. */
 export const DESIGNATIONS = [
-  { key: 'CEO', label: 'Director & CEO', level: 6 },
-  { key: 'MD', label: 'Managing Director', level: 5 },
-  { key: 'RM', label: 'Regional Manager', level: 4 },
-  { key: 'DSM', label: 'District Sales Manager', level: 3 },
-  { key: 'MANAGER', label: 'Manager', level: 2 },
+  { key: 'CEO', label: 'Director & CEO', level: 7 },
+  { key: 'MD', label: 'Managing Director', level: 6 },
+  { key: 'ZSM', label: 'Zonal Sales Manager', level: 5 },
+  { key: 'SM', label: 'Sales Manager', level: 4 },
+  { key: 'RSM', label: 'Regional Sales Manager', level: 3 },
+  { key: 'DSM', label: 'District Sales Manager', level: 2 },
   { key: 'SSE', label: 'Senior Sales Executive', level: 1 },
   { key: 'SE', label: 'Sales Executive', level: 1 },
 ] as const;
@@ -26,12 +27,12 @@ export function levelOf(u: Ranked): number {
   return designationOf(u.designation)?.level ?? (u.is_admin ? 99 : 0);
 }
 
-/** DCR is filed only up to L4 (RM). MD, CEO and the system admin don't file DCRs. */
-export const DCR_MAX_LEVEL = 4;
+/** DCR is filed only up to L5 (ZSM). MD, CEO and the system admin don't file DCRs. */
+export const DCR_MAX_LEVEL = 5;
 export const filesDcr = (u: Ranked) => levelOf(u) <= DCR_MAX_LEVEL;
-/** Territories, sub-territories and routes are managed from DSM (L3) up, and by any admin. */
-export const managesTerritories = (u: Ranked) => levelOf(u) >= 3 || !!u.is_admin;
-/** The top DCR level (RM) has no one to approve their km claims: they are approved on submit. */
+/** Territories, sub-territories and routes are managed from DSM (L2) up, and by any admin. */
+export const managesTerritories = (u: Ranked) => levelOf(u) >= 2 || !!u.is_admin;
+/** The top DCR level (ZSM) has no one to approve their km claims: they are approved on submit. */
 export const selfApprovesKm = (u: Ranked) => levelOf(u) >= DCR_MAX_LEVEL;
 /** Landing page after login. */
 export const homePath = (u: Ranked) => (filesDcr(u) ? '/dcr' : '/reports');

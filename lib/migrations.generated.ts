@@ -146,5 +146,12 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
     "statements": [
       "ALTER TABLE users ADD COLUMN base_town_id INTEGER REFERENCES towns(id)"
     ]
+  },
+  {
+    "name": "0017_new_hierarchy.sql",
+    "statements": [
+      "UPDATE users SET designation = 'DSM' WHERE designation = 'MANAGER'",
+      "UPDATE users SET designation = 'RSM' WHERE designation = 'RM'"
+    ]
   }
 ];

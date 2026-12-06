@@ -91,7 +91,7 @@ const findDraft = (id: number, userId: number) =>
 
 export async function submitDcr(input: DcrInput): Promise<Result> {
   const user = await requireUser();
-  if (!filesDcr(user)) return fail('DCR is filed only up to Regional Manager level.');
+  if (!filesDcr(user)) return fail('DCR is filed only up to Zonal Sales Manager level.');
   if ((await evaluateUser(user)).blocked) return fail('Your DCR access is blocked. Please contact your manager.');
   if (!user.base_town_id) return fail('Your base location isn’t set. Ask your manager to set it on the Team page.');
 
@@ -135,7 +135,7 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
 
   const travel = await travelFor(townId, subIds, input.claimedKm, user.base_town_id);
   if (!travel.ok) return fail(travel.error);
-  // RM is the top DCR level: their km for a new route is approved on submit and saved as the route.
+  // ZSM is the top DCR level: their km for a new route is approved on submit and saved as the route.
   const selfApproved = travel.status === 'PENDING' && selfApprovesKm(user);
   if (selfApproved) travel.status = 'APPROVED';
 

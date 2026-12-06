@@ -30,11 +30,11 @@ export default function DcrForm({ today, minDate, towns, subs, routes, baseTownI
   routes: Record<string, number>;
   /** The user's base (headquarters): that territory alone has no travel km. */
   baseTownId: number | null;
-  /** Top DCR level (RM): a new route's km is approved on submit. */
+  /** Top DCR level (ZSM): a new route's km is approved on submit. */
   selfApproves: boolean;
   /** date → reason (holiday / approved leave): DCR isn't allowed on these days. */
   vacation: Record<string, string>;
-  /** DSM / RM in the user's reporting line; name is null when the post isn't filled. */
+  /** Joint-work managers in the user's reporting line; name is null when the post isn't filled. */
   joint: JointOpt[];
   /** When set, the form edits this draft: date and territory are fixed. */
   review?: ReviewDraft;
