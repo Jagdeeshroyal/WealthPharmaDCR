@@ -66,7 +66,7 @@ export default async function TeamPage() {
         <h2>Team members ({members.length})</h2>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Reports to</th><th>Base</th><th>Joined</th><th>Leave left {year}</th><th>Territories</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Reports to</th><th>Base</th><th>Joined</th><th>Leave left {year}</th><th>Territories</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
             <tbody>
               {rows.length === 0 && <tr><td colSpan={13} className="empty">No team members yet.</td></tr>}
               {rows.map(({ u, s, bal, unpaid, towns: ut }) => (

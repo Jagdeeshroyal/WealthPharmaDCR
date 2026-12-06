@@ -5,7 +5,7 @@ import LoginForm from './LoginForm';
 export const dynamic = 'force-dynamic';
 
 export default async function LoginPage() {
-  if (await currentUser()) redirect('/dcr');
+  if (await currentUser()) redirect('/');
   return (
     <div className="login-wrap">
       <div className="wp-card login-card">

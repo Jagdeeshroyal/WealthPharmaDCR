@@ -23,6 +23,8 @@ export interface User {
   active: number;
   /** Base (headquarters) territory: a DCR there alone has no travel km. */
   base_town_id: number | null;
+  /** 1 while the password is one an admin set; the user must change it before using the app. */
+  must_change_password: number;
 }
 
 type Param = string | number | null;

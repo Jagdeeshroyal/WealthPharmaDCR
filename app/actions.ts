@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { createSession, destroySession, endOtherSessions, requireAdmin, requireManager, requireTerritoryManager, requireUser } from '@/lib/auth';
+import { createSession, destroySession, endOtherSessions, requireAdmin, requireSession, requireManager, requireTerritoryManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
 import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, UNPAID_LEAVE, designationOf, levelOf } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
@@ -27,7 +27,7 @@ export async function login(_: Result | null, form: FormData): Promise<Result> {
   const row = await first<{ id: number; password_hash: string }>('SELECT id, password_hash FROM users WHERE username = ? AND active = 1', username);
   // Local dev only (`next dev`): an empty password logs in as any active user, for testing roles.
   const devBypass = process.env.NODE_ENV === 'development' && password === '';
-  if (!row || !(devBypass || (await verifyPassword(password, row.password_hash)))) return fail('Invalid username or password.');
+  if (!row || !(devBypass || (await verifyPassword(password, row.password_hash)))) return fail('Invalid employee ID or password.');
   await createSession(row.id);
   redirect('/');
 }
@@ -38,14 +38,14 @@ export async function logout() {
 }
 
 export async function changePassword(input: { current: string; next: string }): Promise<Result> {
-  const user = await requireUser();
+  const user = await requireSession();
   const current = typeof input.current === 'string' ? input.current : '';
   const next = typeof input.next === 'string' ? input.next : '';
   if (next.length < 8) return fail('New password must be at least 8 characters.');
   if (next === current) return fail('New password must be different from the current one.');
   const row = await first<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', user.id);
   if (!row || !(await verifyPassword(current, row.password_hash))) return fail('Current password is incorrect.');
-  await run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(next), user.id);
+  await run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', await hashPassword(next), user.id);
   await endOtherSessions(user.id);
   return { ok: true, message: 'Password changed. Other devices have been signed out.' };
 }
@@ -695,7 +695,7 @@ export async function addUser(input: { name: string; username: string; email: st
   const manager = await requireManager();
   const name = str(input.name, 100), username = str(input.username, 30).toLowerCase(), email = str(input.email, 200).toLowerCase();
   if (!name) return fail('Name is required.');
-  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return fail('Username must be 3–30 characters: letters, digits, dot, dash or underscore.');
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return fail('Employee ID must be 3–30 characters: letters, digits, dot, dash or underscore.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email.');
   if (input.isAdmin && !manager.is_admin) return fail('Only an admin can give admin access.');
   if (typeof input.password !== 'string' || input.password.length < 8) return fail('Password must be at least 8 characters.');
@@ -706,12 +706,12 @@ export async function addUser(input: { name: string; username: string; email: st
   if ('error' in reportsTo) return fail(reportsTo.error!);
   const joiningDate = input.joiningDate || ymd();
   if (!isYmd(joiningDate)) return fail('Enter a valid joining date.');
-  if (await first('SELECT 1 FROM users WHERE username = ?', username)) return fail('This username is already taken.');
+  if (await first('SELECT 1 FROM users WHERE username = ?', username)) return fail('This employee ID is already taken.');
   if (await first('SELECT 1 FROM users WHERE email = ?', email)) return fail('A user with this email already exists.');
   const baseTownId = Number(input.baseTownId) || 0;
   if (!(await first('SELECT 1 FROM towns WHERE id = ? AND parent_town_id IS NULL', baseTownId))) return fail('Select the base location (headquarters).');
   const isAdmin = input.isAdmin ? 1 : 0;
-  await run('INSERT INTO users (name, username, email, password_hash, role, designation, is_admin, manager_id, created_at, joining_date, base_town_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', name, username, email, await hashPassword(input.password), roleFor(d.level), d.key, isAdmin, reportsTo.mgr.id, ymd(), joiningDate, baseTownId);
+  await run('INSERT INTO users (name, username, email, password_hash, role, designation, is_admin, manager_id, created_at, joining_date, base_town_id, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)', name, username, email, await hashPassword(input.password), roleFor(d.level), d.key, isAdmin, reportsTo.mgr.id, ymd(), joiningDate, baseTownId);
   revalidatePath('/team');
   return { ok: true, message: `${name} added as ${d.label}, reporting to ${reportsTo.mgr.name}.` };
 }
@@ -760,10 +760,10 @@ export async function resetPassword(userId: number, password: string): Promise<R
   const emp = await getUser(userId);
   if (!emp) return fail('User not found.');
   await batch([
-    await stmt('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(password), userId),
+    await stmt('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', await hashPassword(password), userId),
     await stmt('DELETE FROM sessions WHERE user_id = ?', userId),
   ]);
-  return { ok: true, message: `Password reset for ${emp.name}. Share the new password with them; they can change it from My Profile.` };
+  return { ok: true, message: `Password reset for ${emp.name}. Share the new password with them; they will be asked to change it at next login.` };
 }
 
 export async function setUserBase(userId: number, townId: number): Promise<Result> {

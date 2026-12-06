@@ -9,7 +9,7 @@ export default function LoginForm() {
   return (
     <form action={action} className="stack" style={{ gap: 16 }}>
       <div className="field">
-        <label htmlFor="username">Username</label>
+        <label htmlFor="username">Employee ID</label>
         <input id="username" name="username" className="wp-input" required autoComplete="username" autoCapitalize="none" spellCheck={false} />
       </div>
       <div className="field">

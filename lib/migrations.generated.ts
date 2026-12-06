@@ -160,5 +160,11 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "CREATE TABLE dcr_corrections (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  report_date TEXT NOT NULL,\n  action TEXT NOT NULL CHECK (action IN ('UNLOCK','DELETE')),\n  reason TEXT NOT NULL,\n  by_id INTEGER NOT NULL REFERENCES users(id),\n  created_at TEXT NOT NULL,\n  done_at TEXT\n)",
       "CREATE INDEX idx_dcr_corrections_open ON dcr_corrections(user_id, report_date, done_at)"
     ]
+  },
+  {
+    "name": "0019_must_change_password.sql",
+    "statements": [
+      "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
+    ]
   }
 ];

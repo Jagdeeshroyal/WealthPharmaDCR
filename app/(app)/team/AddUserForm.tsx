@@ -31,7 +31,7 @@ export default function AddUserForm({ today, canAddAdmin, roles, managers, meId,
       <DraftNotice draft={draft} onDiscard={() => setF(empty)} />
       <div className="grid">
         <div className="field"><label htmlFor="un">Name</label><input id="un" className="wp-input" value={f.name} onChange={set('name')} required /></div>
-        <div className="field"><label htmlFor="uu">Username</label><input id="uu" className="wp-input" value={f.username} onChange={set('username')} pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 letters, digits, dot, dash or underscore" autoCapitalize="none" spellCheck={false} autoComplete="off" required /></div>
+        <div className="field"><label htmlFor="uu">Employee ID</label><input id="uu" className="wp-input" value={f.username} onChange={set('username')} pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 letters, digits, dot, dash or underscore" autoCapitalize="none" spellCheck={false} autoComplete="off" required /></div>
         <div className="field"><label htmlFor="ue">Email (for notifications)</label><input id="ue" type="email" className="wp-input" value={f.email} onChange={set('email')} required /></div>
         <div className="field"><label htmlFor="up">Initial password</label><PasswordInput id="up" value={f.password} onChange={set('password')} minLength={8} autoComplete="new-password" required /></div>
         <div className="field"><label htmlFor="ur">Role</label>

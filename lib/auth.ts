@@ -55,9 +55,16 @@ export const currentUser = cache(async (): Promise<User | null> => {
   return user as User;
 });
 
-export async function requireUser(): Promise<User> {
+/** Logged in, even if the password still has to be changed. Only for the change-password flow. */
+export async function requireSession(): Promise<User> {
   const user = await currentUser();
   if (!user) redirect('/login');
+  return user;
+}
+
+export async function requireUser(): Promise<User> {
+  const user = await requireSession();
+  if (user.must_change_password) redirect('/change-password');
   return user;
 }
 

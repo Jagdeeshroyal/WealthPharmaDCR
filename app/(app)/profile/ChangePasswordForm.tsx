@@ -6,7 +6,8 @@ import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
 import PasswordInput from '../../PasswordInput';
 
-export default function ChangePasswordForm() {
+/** `onDone` replaces the saved modal, e.g. to leave the forced change-password page. */
+export default function ChangePasswordForm({ onDone }: { onDone?: () => void } = {}) {
   const empty = { current: '', next: '', confirm: '' };
   const [f, setF] = useState(empty);
   const [mismatch, setMismatch] = useState(false);
@@ -17,7 +18,7 @@ export default function ChangePasswordForm() {
     <form className="stack" style={{ gap: 16 }} onSubmit={(e) => {
       e.preventDefault();
       if (f.next !== f.confirm) { setMismatch(true); return; }
-      run(() => changePassword({ current: f.current, next: f.next }), () => setF(empty));
+      run(() => changePassword({ current: f.current, next: f.next }), () => { setF(empty); onDone?.(); });
     }}>
       <div className="grid">
         <div className="field"><label htmlFor="pc">Current password</label><PasswordInput id="pc" value={f.current} onChange={set('current')} autoComplete="current-password" required /></div>
@@ -29,7 +30,7 @@ export default function ChangePasswordForm() {
         {mismatch && <span className="wp-error">New passwords do not match.</span>}
         {!mismatch && error && <span className="wp-error">{error}</span>}
       </div>
-      {saved && <SavedModal message={saved} onOk={closeSaved} />}
+      {saved && !onDone && <SavedModal message={saved} onOk={closeSaved} />}
     </form>
   );
 }
