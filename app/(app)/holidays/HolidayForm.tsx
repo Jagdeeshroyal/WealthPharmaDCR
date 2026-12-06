@@ -5,14 +5,17 @@ import { addHoliday, deleteHoliday } from '../../actions';
 import DateInput from '../../DateInput';
 import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
+import { DraftNotice, useDraft } from '../useDraft';
 
 export default function HolidayForm({ defaultDate }: { defaultDate: string }) {
   const [date, setDate] = useState(defaultDate);
   const [name, setName] = useState('');
   const { pending, error, saved, closeSaved, run } = useSubmit();
+  const draft = useDraft('holiday', { date, name }, (d) => { if (d.date) setDate(d.date); setName(d.name ?? ''); }, { isEmpty: (v) => !v.name.trim() });
 
   return (
-    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addHoliday({ date, name }), () => setName('')); }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addHoliday({ date, name }), () => { draft.clear(); setName(''); }); }}>
+      <DraftNotice draft={draft} onDiscard={() => { setDate(defaultDate); setName(''); }} />
       <div className="grid">
         <div className="field"><label htmlFor="hd">Date</label><DateInput id="hd" value={date} onChange={setDate} required /></div>
         <div className="field"><label htmlFor="hn">Holiday</label><input id="hn" className="wp-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required /></div>

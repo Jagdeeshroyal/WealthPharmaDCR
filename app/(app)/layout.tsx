@@ -5,6 +5,7 @@ import Tabs, { ManageLink } from './Tabs';
 import TableLabels from './TableLabels';
 import ProfileMenu from './ProfileMenu';
 import Notifications from './Notifications';
+import { DraftScope } from './useDraft';
 import { all } from '@/lib/db';
 import { filesDcr, homePath, roleLabel } from '@/lib/constants';
 
@@ -28,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
         <Tabs isManager={isManager} dcrBlocked={status.blocked} showDcr={filesDcr(user)} />
       </header>
-      <main className="main"><Notifications items={notices} />{children}</main>
+      <main className="main"><Notifications items={notices} /><DraftScope userId={user.id}>{children}</DraftScope></main>
       <TableLabels />
     </>
   );

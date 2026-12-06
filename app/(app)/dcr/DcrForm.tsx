@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { rejectJointDcr, submitDcr } from '../../actions';
 import SavedModal from '../SavedModal';
+import { DraftNotice, useDraft } from '../useDraft';
 import DateInput from '../../DateInput';
 import { routeKey } from '@/lib/routes';
 import { isSunday } from '@/lib/dates';
@@ -23,6 +24,8 @@ const INITIAL_ROWS = 12; // rows shown on load; only filled rows are submitted (
 let nextKey = 1;
 const blankRow = (): Row => ({ key: nextKey++, doctorId: '', confirmed: '', reason: '' });
 const blankRows = (n: number) => Array.from({ length: n }, blankRow);
+const isBlankRow = (r: Omit<Row, 'key'>) => !r.doctorId && !r.confirmed && !r.reason;
+
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
 export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, towns, subs, routes, baseTownId, selfApproves, doctors, submittedDates, minDoctors, vacation, joint, review, draftDates }: {
@@ -64,6 +67,31 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
+  // Only a fresh DCR keeps a browser draft; reviews, corrections and re-files start from server data.
+  const draft = useDraft('dcr',
+    { date, townId, jointWith, subIds, claimedKm, rows: rows.filter((x) => !isBlankRow(x)).map(({ key: _, ...x }) => x) },
+    (d) => {
+      // Keep only territories, sub-territories and doctors still available.
+      if (!towns.some((t) => String(t.id) === d.townId)) return;
+      const docIds = new Set(doctors.map((x) => String(x.id)));
+      const subOk = new Set(subs.filter((x) => String(x.townId) === d.townId).map((x) => x.id));
+      const kept = (d.rows ?? []).map((x) => (docIds.has(x.doctorId) ? x : { ...x, doctorId: '' })).filter((x) => !isBlankRow(x));
+      setDate(d.date || today);
+      setTownId(d.townId!);
+      setJointWith(d.jointWith ?? []);
+      setSubIds((d.subIds ?? []).filter((id) => subOk.has(id)));
+      setClaimedKm(d.claimedKm ?? '');
+      setRows([...kept.map((x) => ({ ...x, key: nextKey++ })), ...blankRows(Math.max(0, INITIAL_ROWS - kept.length))]);
+    },
+    { enabled: !loaded && !initialDate, isEmpty: (v) => !v.townId && !v.rows.length });
+  const discardDraft = () => {
+    setDate(today);
+    setTownId('');
+    setJointWith([]);
+    setSubIds([]);
+    setClaimedKm('');
+    setRows(blankRows(INITIAL_ROWS));
+  };
 
   const townSubs = subs.filter((s) => String(s.townId) === townId);
   const town = towns.find((t) => String(t.id) === townId);
@@ -142,8 +170,9 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
         claimedKm: knownKm == null ? Number(claimedKm) : undefined,
         entries: filled.map((r) => ({ doctorId: Number(r.doctorId), confirmedSale: Number(r.confirmed), reason: r.reason })),
       });
-      if (res.ok) setSaved(true);
-      else setError(res.error);
+      if (!res.ok) return setError(res.error);
+      draft.clear();
+      setSaved(true);
     });
   };
 
@@ -176,6 +205,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
 
   return (
     <form onSubmit={submit} className="stack">
+      <DraftNotice draft={draft} onDiscard={discardDraft} />
       <div className="wp-card">
         <div className="fit-row">
           <div className="field">

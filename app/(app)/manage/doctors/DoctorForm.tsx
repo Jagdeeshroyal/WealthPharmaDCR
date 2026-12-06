@@ -5,6 +5,7 @@ import { addDoctor, updateDoctor } from '../../../actions';
 import DateInput from '../../../DateInput';
 import SavedModal from '../../SavedModal';
 import { useSubmit } from '../../useSubmit';
+import { DraftNotice, useDraft } from '../../useDraft';
 
 const empty = {
   name: '', specialization: '', medicalShopName: '', medicalShopNumber: '', townId: '', address: '',
@@ -22,15 +23,17 @@ export default function DoctorForm({ towns, today, doctorId, initial, onCancel, 
 }) {
   const [f, setF] = useState(initial ?? empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
+  const draft = useDraft(`doctor:${doctorId ?? 'new'}`, f, (d) => setF((p) => ({ ...p, ...d })));
   const p = doctorId ? `e${doctorId}-` : '';
   const submit = () => run(
     () => (doctorId ? updateDoctor(doctorId, { ...f, townId: Number(f.townId) }) : addDoctor({ ...f, townId: Number(f.townId) })),
-    () => { if (!doctorId) setF(empty); },
+    () => { draft.clear(); if (!doctorId) setF(empty); },
   );
   const set = (k: Key) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
     <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <DraftNotice draft={draft} onDiscard={() => setF(initial ?? empty)} />
       <div className="grid">
         <div className="field"><label htmlFor={p + 'dn'}>Doctor name</label><input id={p + 'dn'} className="wp-input" value={f.name} onChange={set('name')} maxLength={120} required /></div>
         <div className="field"><label htmlFor={p + 'sp'}>Speciality</label><input id={p + 'sp'} className="wp-input" value={f.specialization} onChange={set('specialization')} maxLength={120} placeholder="e.g. Cardiologist" required /></div>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { addTown } from '../../../actions';
 import SavedModal from '../../SavedModal';
 import { useSubmit } from '../../useSubmit';
+import { DraftNotice, useDraft } from '../../useDraft';
 
 export type TownValues = { name: string; district: string; state: string; pincode: string; distanceKm: string; parentId: string };
 export type ParentOpt = { id: number; name: string };
@@ -14,10 +15,12 @@ export default function TownForm({ townId, initial, parents, onCancel, onSaved }
   const [f, setF] = useState<TownValues>(initial ?? empty);
   const p = townId ? `e${townId}-` : '';
   const { pending, error, saved, closeSaved, run } = useSubmit();
+  const draft = useDraft(`town:${townId ?? 'new'}`, f, (d) => setF((p) => ({ ...p, ...d, parentId: !d.parentId || parents.some((t) => String(t.id) === d.parentId) ? d.parentId ?? '' : p.parentId })));
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
-    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addTown({ ...f, distanceKm: Number(f.distanceKm), parentId: f.parentId ? Number(f.parentId) : null }, townId), townId ? onSaved : () => setF(empty)); }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addTown({ ...f, distanceKm: Number(f.distanceKm), parentId: f.parentId ? Number(f.parentId) : null }, townId), () => { draft.clear(); if (townId) onSaved?.(); else setF(empty); }); }}>
+      <DraftNotice draft={draft} onDiscard={() => setF(initial ?? empty)} />
       <div className="grid">
         <div className="field"><label htmlFor={p + 'tparent'}>Sub-territory of</label>
           <select id={p + 'tparent'} className="wp-input" value={f.parentId} onChange={set('parentId')}>

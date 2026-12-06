@@ -5,15 +5,18 @@ import { applyLeave } from '../../actions';
 import DateInput from '../../DateInput';
 import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
+import { DraftNotice, useDraft } from '../useDraft';
 
 export default function LeaveForm({ today, types }: { today: string; types: string[] }) {
   const empty = { fromDate: today, toDate: today, leaveType: types[0], reason: '' };
   const [f, setF] = useState(empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
+  const draft = useDraft('leave', f, (d) => setF((p) => ({ ...p, ...d, leaveType: d.leaveType && types.includes(d.leaveType) ? d.leaveType : p.leaveType })));
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
-    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => applyLeave(f), () => setF(empty)); }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => applyLeave(f), () => { draft.clear(); setF(empty); }); }}>
+      <DraftNotice draft={draft} onDiscard={() => setF(empty)} />
       <div className="grid">
         <div className="field"><label htmlFor="lt">Leave type</label><select id="lt" className="wp-input" value={f.leaveType} onChange={set('leaveType')}>{types.map((t) => <option key={t}>{t}</option>)}</select></div>
         <div className="field"><label htmlFor="lf">From</label><DateInput id="lf" value={f.fromDate} onChange={(v) => setF((p) => ({ ...p, fromDate: v }))} required /></div>

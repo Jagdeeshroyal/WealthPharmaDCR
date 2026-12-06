@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { addUser } from '../../actions';
 import SavedModal from '../SavedModal';
 import { useSubmit } from '../useSubmit';
+import { DraftNotice, useDraft } from '../useDraft';
 import PasswordInput from '../../PasswordInput';
 import DateInput from '../../DateInput';
 import { managersFor, type ManagerOption, type RoleOption } from './hierarchy';
@@ -13,6 +14,8 @@ export default function AddUserForm({ today, canAddAdmin, roles, managers, meId,
   const empty = { name: '', username: '', email: '', password: '', designation: lowest?.key ?? '', managerId: meId, isAdmin: false, joiningDate: today, baseTownId: '' };
   const [f, setF] = useState(empty);
   const { pending, error, saved, closeSaved, run } = useSubmit();
+  // The password is never written to the browser.
+  const draft = useDraft('add-user', f, (d) => setF((p) => ({ ...p, ...d, designation: d.designation && roles.some((r) => r.key === d.designation) ? d.designation : p.designation })), { omit: ['password'] });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const level = roles.find((r) => r.key === f.designation)?.level ?? 0;
   const options = managersFor(managers, level);
@@ -24,7 +27,8 @@ export default function AddUserForm({ today, canAddAdmin, roles, managers, meId,
 
   if (!roles.length) return <p className="muted">There are no roles below yours to add.</p>;
   return (
-    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addUser({ ...f, baseTownId: f.baseTownId ? Number(f.baseTownId) : null }), () => setF(empty)); }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); run(() => addUser({ ...f, baseTownId: f.baseTownId ? Number(f.baseTownId) : null }), () => { draft.clear(); setF(empty); }); }}>
+      <DraftNotice draft={draft} onDiscard={() => setF(empty)} />
       <div className="grid">
         <div className="field"><label htmlFor="un">Name</label><input id="un" className="wp-input" value={f.name} onChange={set('name')} required /></div>
         <div className="field"><label htmlFor="uu">Username</label><input id="uu" className="wp-input" value={f.username} onChange={set('username')} pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 letters, digits, dot, dash or underscore" autoCapitalize="none" spellCheck={false} autoComplete="off" required /></div>

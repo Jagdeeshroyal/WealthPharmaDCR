@@ -6,6 +6,7 @@ import { routeKey } from '@/lib/routes';
 import { fmtDate } from '@/lib/dates';
 import SavedModal from '../../SavedModal';
 import { useSubmit } from '../../useSubmit';
+import { DraftNotice, useDraft } from '../../useDraft';
 
 type Territory = { id: number; name: string; district: string; distance_km: number };
 type Sub = { id: number; name: string; parentId: number };
@@ -19,6 +20,12 @@ export default function Routes({ territories, subs, routes }: { territories: Ter
   const [km, setKm] = useState('');
   const [filter, setFilter] = useState('');
   const { pending, error, saved, closeSaved, run } = useSubmit();
+  const draft = useDraft('route', { townId, subIds, km }, (d) => {
+    if (!d.townId || !territories.some((t) => String(t.id) === d.townId)) return;
+    setTownId(d.townId);
+    setSubIds((d.subIds ?? []).filter((id) => subs.some((s) => s.id === id && String(s.parentId) === d.townId)));
+    setKm(d.km ?? '');
+  }, { isEmpty: (v) => !v.km && !v.subIds.length });
 
   const subName = new Map(subs.map((s) => [s.id, s.name]));
   const townName = new Map(territories.map((t) => [t.id, t.name]));
@@ -34,13 +41,14 @@ export default function Routes({ territories, subs, routes }: { territories: Ter
   const edit = (r: Route) => { setTownId(String(r.territoryId)); setSubIds(subIdsOf(r.key)); setKm(String(r.km)); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    run(() => saveRoute(Number(townId), subIds, Number(km)), () => { setSubIds([]); setKm(''); });
+    run(() => saveRoute(Number(townId), subIds, Number(km)), () => { draft.clear(); setSubIds([]); setKm(''); });
   };
 
   return (
     <>
       <form className="wp-card stack" style={{ gap: 16 }} onSubmit={save}>
         <h2 style={{ margin: 0 }}>Add or update a route</h2>
+        <DraftNotice draft={draft} onDiscard={() => { setTownId(''); setSubIds([]); setKm(''); }} />
         <div className="field">
           <label htmlFor="rt-town">Territory</label>
           <select id="rt-town" className="wp-input" style={{ maxWidth: 360 }} value={townId} onChange={(e) => pickTown(e.target.value)} required>
