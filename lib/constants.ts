@@ -3,7 +3,9 @@ export const DCR_BACKDATE_DAYS = 7;
 /** Today's DCR opens at this hour (24h, business time zone); before it, today can't be filed. */
 export const DCR_OPEN_HOUR = 15;
 export const REPORT_MONTHS = 3;
-export const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave', 'Other'] as const;
+export const UNPAID_LEAVE = 'Unpaid Leave';
+export const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Earned Leave', UNPAID_LEAVE, 'Other'] as const;
+/** Unpaid leave is loss of pay: no quota, but its days are tracked per year for payroll. */
 /** Yearly quota (calendar year). Joiners get it pro-rated; unused days lapse. Other types are unlimited. */
 export const LEAVE_QUOTA: Record<string, number> = { 'Sick Leave': 6, 'Earned Leave': 10 };
 /** Minimum number of company holidays the admin must declare for each year. */

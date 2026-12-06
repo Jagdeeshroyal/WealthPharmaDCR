@@ -1,4 +1,4 @@
-import { LEAVE_QUOTA } from './constants';
+import { LEAVE_QUOTA, UNPAID_LEAVE } from './constants';
 import { all } from './db';
 import { daysBetween } from './dates';
 
@@ -41,4 +41,14 @@ export async function leaveBalances(userId: number, joiningDate: string | null, 
     const used = leaves.filter((l) => l.leave_type === type).reduce((n, l) => n + daysInYear(l.from_date, l.to_date, year), 0);
     return { type, entitled, used, remaining: entitled - used };
   });
+}
+
+/** Unpaid (loss of pay) days in a year: approved, and pending approval. */
+export async function unpaidLeaveDays(userId: number, year: number): Promise<{ approved: number; pending: number }> {
+  const leaves = await all<{ status: string; from_date: string; to_date: string }>(
+    `SELECT status, from_date, to_date FROM leaves WHERE user_id = ? AND leave_type = ? AND status IN ('APPROVED', 'PENDING') AND from_date <= ? AND to_date >= ?`,
+    userId, UNPAID_LEAVE, `${year}-12-31`, `${year}-01-01`,
+  );
+  const sum = (s: string) => leaves.filter((l) => l.status === s).reduce((n, l) => n + daysInYear(l.from_date, l.to_date, year), 0);
+  return { approved: sum('APPROVED'), pending: sum('PENDING') };
 }

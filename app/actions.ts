@@ -4,11 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createSession, destroySession, endOtherSessions, requireAdmin, requireManager, requireTerritoryManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
-import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
+import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, UNPAID_LEAVE, designationOf, levelOf } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
 import { all, batch, first, getUser, inList, isSubordinate, jointDesignations, jointManagers, run, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
 import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorInput } from '@/lib/doctorRules';
-import { addDays, fmtDate, hourNow, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
+import { addDays, daysBetween, fmtDate, hourNow, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
 import { appUrl, sendMail } from '@/lib/mail';
 import { vacationDays } from '@/lib/vacation';
 import { hashPassword, verifyPassword } from '@/lib/password';
@@ -650,7 +650,7 @@ export async function applyLeave(input: { fromDate: string; toDate: string; leav
       to: manager.email,
       cc: user.email,
       subject: `Leave plan: ${user.name} — ${fmtDate(input.fromDate)} to ${fmtDate(input.toDate)}`,
-      text: `Dear ${manager.name},\n\n${user.name} has submitted a leave plan.\n\nType: ${input.leaveType}\nFrom: ${fmtDate(input.fromDate)}\nTo: ${fmtDate(input.toDate)}\nReason: ${reason}\n\nApprove or reject it here:\n${await appUrl('/leave')}\n\nWealth Pharma DCR`,
+      text: `Dear ${manager.name},\n\n${user.name} has submitted a leave plan.\n\nType: ${input.leaveType}${input.leaveType === UNPAID_LEAVE ? ' (loss of pay)' : ''}\nDays: ${daysBetween(input.fromDate, input.toDate) + 1}\nFrom: ${fmtDate(input.fromDate)}\nTo: ${fmtDate(input.toDate)}\nReason: ${reason}\n\nApprove or reject it here:\n${await appUrl('/leave')}\n\nWealth Pharma DCR`,
     });
   }
   revalidatePath('/leave');
@@ -671,7 +671,7 @@ export async function decideLeave(id: number, approve: boolean, note: string): P
       to: emp.email,
       cc: manager.email,
       subject: `Leave ${status.toLowerCase()}: ${fmtDate(leave.from_date)} to ${fmtDate(leave.to_date)}`,
-      text: `Dear ${emp.name},\n\nYour ${leave.leave_type} from ${fmtDate(leave.from_date)} to ${fmtDate(leave.to_date)} has been ${status.toLowerCase()} by ${manager.name}.${why ? `\n\nNote: ${why}` : ''}\n\nWealth Pharma DCR`,
+      text: `Dear ${emp.name},\n\nYour ${leave.leave_type} from ${fmtDate(leave.from_date)} to ${fmtDate(leave.to_date)} has been ${status.toLowerCase()} by ${manager.name}.${approve && leave.leave_type === UNPAID_LEAVE ? ' These days are loss of pay.' : ''}${why ? `\n\nNote: ${why}` : ''}\n\nWealth Pharma DCR`,
     });
   }
   revalidatePath('/leave');

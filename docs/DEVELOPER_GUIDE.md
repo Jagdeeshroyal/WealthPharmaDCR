@@ -112,7 +112,7 @@ After adding a var to `wrangler.jsonc`, run `npm run cf-typegen` to refresh `clo
 | `DCR_BACKDATE_DAYS` | 7 | `lib/constants.ts` | How far back a DCR can be filed |
 | `DCR_OPEN_HOUR` | 15 | `lib/constants.ts` | Today's DCR opens at 3:00 PM business time |
 | `REPORT_MONTHS` | 3 | `lib/constants.ts` | Reports window |
-| `LEAVE_TYPES` | Casual, Sick, Earned, Other | `lib/constants.ts` | Leave dropdown |
+| `LEAVE_TYPES` | Casual, Sick, Earned, Unpaid, Other | `lib/constants.ts` | Leave dropdown |
 | `LEAVE_QUOTA` | Sick 6, Earned 10 per year | `lib/constants.ts` | Pro-rated for joiners; others unlimited |
 | `MANDATORY_HOLIDAYS` | 10 | `lib/constants.ts` | Minimum holidays an admin must declare per year |
 | `DESIGNATIONS` | CEO … SE, levels 7–1 | `lib/constants.ts` | The hierarchy (see Org hierarchy) |
@@ -272,6 +272,7 @@ Rules enforced in `submitDcr` (and mirrored in the form):
 - Checks: valid dates, no overlap with a non-rejected leave, not before joining date, enough balance in every year touched.
 - Apply emails the manager (CC employee). The manager approves or rejects with a note (`LeaveDecision.tsx`), which emails the employee. Managers see team requests that are pending or ended in the last 30 days.
 - Approved leave days block DCR for those dates and count as activity for compliance.
+- **Unpaid Leave** (`UNPAID_LEAVE`) is loss of pay: no quota, but `unpaidLeaveDays` tracks approved and pending days per year. Shown on the leave page, the Team table, and Reports (own badge and stat); the emails mark it as loss of pay.
 
 ### Holidays (`app/(app)/holidays`)
 

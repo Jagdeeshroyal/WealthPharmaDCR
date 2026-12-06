@@ -2,7 +2,7 @@ import { requireManager } from '@/lib/auth';
 import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/compliance';
 import { all, inList, subordinateIds, type User } from '@/lib/db';
 import { fmtDate, ymd } from '@/lib/dates';
-import { leaveBalances } from '@/lib/leaveBalance';
+import { leaveBalances, unpaidLeaveDays } from '@/lib/leaveBalance';
 import { DESIGNATIONS, levelOf, roleLabel } from '@/lib/constants';
 import AddUserForm from './AddUserForm';
 import AssignTowns from './AssignTowns';
@@ -39,7 +39,7 @@ export default async function TeamPage() {
   const managers: ManagerOption[] = [me, ...members].map((u) => ({ id: u.id, name: u.id === me.id ? `${u.name} (you)` : u.name, roleLabel: roleLabel(u), level: levelOf(u) }))
     .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
   const below = (id: number): number[] => members.filter((m) => m.manager_id === id).flatMap((m) => [m.id, ...below(m.id)]);
-  const rows = await Promise.all(members.map(async (u) => ({ u, s: await evaluateUser(u), bal: await leaveBalances(u.id, u.joining_date, year), towns: assignments.filter((a) => a.user_id === u.id) })));
+  const rows = await Promise.all(members.map(async (u) => ({ u, s: await evaluateUser(u), bal: await leaveBalances(u.id, u.joining_date, year), unpaid: await unpaidLeaveDays(u.id, year), towns: assignments.filter((a) => a.user_id === u.id) })));
 
   return (
     <div className="stack">
@@ -69,12 +69,12 @@ export default async function TeamPage() {
             <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Role</th><th>Reports to</th><th>Base</th><th>Joined</th><th>Leave left {year}</th><th>Territories</th><th>Last DCR / activity</th><th className="num">Days missing</th><th>DCR status</th><th></th></tr></thead>
             <tbody>
               {rows.length === 0 && <tr><td colSpan={13} className="empty">No team members yet.</td></tr>}
-              {rows.map(({ u, s, bal, towns: ut }) => (
+              {rows.map(({ u, s, bal, unpaid, towns: ut }) => (
                 <tr key={u.id}>
                   <td>{u.name}</td><td>{u.username}</td><td>{u.email}</td><td>{roleLabel(u)} {levelOf(u) < myLevel && <PositionEdit userId={u.id} name={u.name} designation={u.designation ?? ''} managerId={u.manager_id} roles={roles} managers={managers} exclude={[u.id, ...below(u.id)]} />}</td><td>{u.manager_name}</td>
                   <td className="small">{towns.find((t) => t.id === u.base_town_id)?.name ?? <span className="wp-error">Not set</span>} <BaseEdit userId={u.id} name={u.name} value={u.base_town_id} towns={towns} /></td>
                   <td className="small">{fmtDate(u.joining_date)} <JoiningDate userId={u.id} name={u.name} value={u.joining_date ?? ''} /></td>
-                  <td className="small">{bal.map((b) => <div key={b.type}>{b.type.split(' ')[0]}: {b.remaining} / {b.entitled}</div>)}</td>
+                  <td className="small">{bal.map((b) => <div key={b.type}>{b.type.split(' ')[0]}: {b.remaining} / {b.entitled}</div>)}{(unpaid.approved > 0 || unpaid.pending > 0) && <div className="wp-error">Unpaid: {unpaid.approved}{unpaid.pending ? ` (+${unpaid.pending} pending)` : ''}</div>}</td>
                   <td className="small">
                     {ut.length ? ut.map((t) => t.name).join(', ') : <span className="muted">All territories</span>}
                     <AssignTowns userId={u.id} name={u.name} towns={towns} selected={ut.map((t) => t.town_id)} />

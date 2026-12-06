@@ -1,8 +1,8 @@
 import { requireUser } from '@/lib/auth';
-import { LEAVE_TYPES } from '@/lib/constants';
+import { LEAVE_TYPES, UNPAID_LEAVE } from '@/lib/constants';
 import { all, getUser, inList, subordinateIds } from '@/lib/db';
 import { addDays, daysBetween, fmtDate, ymd } from '@/lib/dates';
-import { leaveBalances } from '@/lib/leaveBalance';
+import { leaveBalances, unpaidLeaveDays } from '@/lib/leaveBalance';
 import LeaveForm from './LeaveForm';
 import LeaveDecision from './LeaveDecision';
 
@@ -16,7 +16,7 @@ export default async function LeavePage() {
   const today = ymd();
   const manager = user.manager_id ? await getUser(user.manager_id) : null;
   const year = +today.slice(0, 4);
-  const balances = await leaveBalances(user.id, user.joining_date, year);
+  const [balances, unpaid] = await Promise.all([leaveBalances(user.id, user.joining_date, year), unpaidLeaveDays(user.id, year)]);
   const mine = await all<LeaveRow>(`${SELECT} WHERE l.user_id = ? ORDER BY l.from_date DESC LIMIT 50`, user.id);
   const teamIds = user.role === 'MANAGER' ? await subordinateIds(user.id) : [];
   const team = teamIds.length
@@ -57,13 +57,14 @@ export default async function LeavePage() {
           {balances.map((b) => (
             <div key={b.type} className="stat"><b>{b.remaining} / {b.entitled}</b><span>{b.type} left{b.used ? ` · ${b.used} used` : ''}</span></div>
           ))}
+          <div className="stat"><b>{unpaid.approved}</b><span>{UNPAID_LEAVE} taken (loss of pay){unpaid.pending ? ` · ${unpaid.pending} pending` : ''}</span></div>
         </div>
         {user.joining_date?.startsWith(String(year)) && <p className="small muted">Pro-rated from your joining date, {fmtDate(user.joining_date)}. Pending requests count as used.</p>}
       </section>
 
       <section className="wp-card">
         <h2>Apply for leave</h2>
-        <LeaveForm today={today} types={[...LEAVE_TYPES]} />
+        <LeaveForm today={today} types={[...LEAVE_TYPES]} unpaidType={UNPAID_LEAVE} />
       </section>
 
       <section>
