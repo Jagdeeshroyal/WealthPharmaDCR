@@ -25,8 +25,10 @@ const blankRow = (): Row => ({ key: nextKey++, doctorId: '', confirmed: '', reas
 const blankRows = (n: number) => Array.from({ length: n }, blankRow);
 const inr = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
 
-export default function DcrForm({ today, minDate, initialDate, edit, towns, subs, routes, baseTownId, selfApproves, doctors, submittedDates, minDoctors, vacation, joint, review, draftDates }: {
-  today: string; minDate: string; towns: TownOpt[]; doctors: DoctorOpt[]; submittedDates: string[]; minDoctors: number;
+export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, towns, subs, routes, baseTownId, selfApproves, doctors, submittedDates, minDoctors, vacation, joint, review, draftDates }: {
+  today: string; minDate: string;
+  /** False before 3 PM: today's DCR isn't open yet. */
+  todayOpen: boolean; towns: TownOpt[]; doctors: DoctorOpt[]; submittedDates: string[]; minDoctors: number;
   /** Sub-territories of the user's territories. */
   subs: SubOpt[];
   /** route key → approved round-trip km. */
@@ -78,7 +80,10 @@ export default function DcrForm({ today, minDate, initialDate, edit, towns, subs
   const onVacation = vacation[date];
   const sunday = !!date && isSunday(date);
   // Why this date is closed for DCR: Sunday, a holiday ("Holiday — <name>") or approved leave (its leave type).
-  const offMessage = !date ? '' : sunday ? 'Sunday — weekly off. DCR not allowed.'
+  const offMessage = !date ? '' : !loaded && date > today ? "DCR can't be filed for a future date."
+    : sunday ? 'Sunday — weekly off. DCR not allowed.'
+    : !loaded && date === today && !todayOpen ? "Today's DCR opens at 3:00 PM."
+
     : !onVacation ? '' : onVacation.startsWith('Holiday') ? `${onVacation}. DCR not allowed.`
     : `On approved leave (${onVacation}). DCR not allowed.`;
   // On a closed day only the date can be changed.

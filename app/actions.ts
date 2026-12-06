@@ -4,11 +4,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createSession, destroySession, endOtherSessions, requireAdmin, requireManager, requireTerritoryManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
-import { DCR_BACKDATE_DAYS, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
+import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
 import { all, batch, first, getUser, inList, isSubordinate, jointDesignations, jointManagers, run, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
 import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorInput } from '@/lib/doctorRules';
-import { addDays, fmtDate, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
+import { addDays, fmtDate, hourNow, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
 import { appUrl, sendMail } from '@/lib/mail';
 import { vacationDays } from '@/lib/vacation';
 import { hashPassword, verifyPassword } from '@/lib/password';
@@ -115,6 +115,7 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
   } else if (!draft) {
     if (!isYmd(date)) return fail('Select a valid date.');
     if (date > today) return fail('DCR cannot be submitted for a future date.');
+    if (date === today && hourNow() < DCR_OPEN_HOUR) return fail("Today's DCR opens at 3:00 PM.");
     // A day whose DCR a superior deleted can be re-filed even if it is past the backdate window.
     const reopened = await first("SELECT 1 FROM dcr_corrections WHERE user_id = ? AND report_date = ? AND action = 'DELETE' AND done_at IS NULL", user.id, date);
     if (!reopened && date < addDays(today, -DCR_BACKDATE_DAYS)) return fail(`DCR can only be submitted for the last ${DCR_BACKDATE_DAYS} days.`);

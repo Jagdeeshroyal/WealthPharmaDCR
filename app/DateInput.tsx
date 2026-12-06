@@ -90,7 +90,14 @@ export default function DateInput({ id, value, onChange, name, min, max, minMess
         </svg>
       </button>
       <input ref={pickerRef} type="date" className="date-picker" min={min} max={max} tabIndex={-1} aria-hidden="true"
-        onChange={(e) => { if (e.target.value) { commit(toDmy(e.target.value)); setTouched(true); } }} />
+        onChange={(e) => {
+          // Mobile pickers (e.g. iOS Safari) ignore min/max: pull an out-of-range pick back into range.
+          let v = e.target.value;
+          if (!v) return;
+          if (max && v > max) v = max;
+          if (min && v < min) v = min;
+          commit(toDmy(v)); setTouched(true);
+        }} />
       </div>
       {name && <input type="hidden" name={name} value={ymd ?? ''} />}
       {touched && error && <span id={`${id}-err`} className="wp-error small">{error}</span>}

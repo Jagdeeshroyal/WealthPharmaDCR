@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/compliance';
-import { DCR_BACKDATE_DAYS, DESIGNATIONS, MIN_DOCTORS, filesDcr, selfApprovesKm } from '@/lib/constants';
+import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, DESIGNATIONS, MIN_DOCTORS, filesDcr, selfApprovesKm } from '@/lib/constants';
 import { redirect } from 'next/navigation';
 import { all, inList, jointDesignations, jointManagers, townsForUser } from '@/lib/db';
-import { addDays, fmtDate, ymd } from '@/lib/dates';
+import { addDays, fmtDate, hourNow, ymd } from '@/lib/dates';
 import { vacationDays } from '@/lib/vacation';
 import DcrForm, { type DoctorOpt, type EditDcr, type ReviewDraft, type SubOpt } from './DcrForm';
 
@@ -184,7 +184,7 @@ export default async function DcrPage({ searchParams }: { searchParams: Promise<
           </div>
         </section>
       )}
-      <DcrForm key={review ? `r${review.id}` : edit ? `e${edit.id}` : `n${reopenDate ?? ''}`} today={today} minDate={formMin} initialDate={reopenDate} towns={towns} baseTownId={user.base_town_id} selfApproves={selfApprovesKm(user)} subs={subs} routes={Object.fromEntries(routes.map((r) => [r.route_key, r.round_trip_km]))} doctors={doctors} submittedDates={submitted.map((r) => r.report_date)} minDoctors={MIN_DOCTORS}
+      <DcrForm key={review ? `r${review.id}` : edit ? `e${edit.id}` : `n${reopenDate ?? ''}`} today={today} todayOpen={hourNow() >= DCR_OPEN_HOUR} minDate={formMin} initialDate={reopenDate} towns={towns} baseTownId={user.base_town_id} selfApproves={selfApprovesKm(user)} subs={subs} routes={Object.fromEntries(routes.map((r) => [r.route_key, r.round_trip_km]))} doctors={doctors} submittedDates={submitted.map((r) => r.report_date)} minDoctors={MIN_DOCTORS}
         joint={review || edit ? [] : joint} review={review} edit={edit}
         draftDates={Object.fromEntries(drafts.map((d) => [d.report_date, d.from_name]))}
         vacation={Object.fromEntries(vacation.map((v) => [v.date, v.reason]))} />

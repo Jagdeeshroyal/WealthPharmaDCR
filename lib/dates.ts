@@ -12,6 +12,11 @@ export function nowStamp(d: Date = new Date()): string {
   return `${ymd(d)} ${t}`;
 }
 
+/** Current hour (0–23) in the business time zone. */
+export function hourNow(d: Date = new Date()): number {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).format(d));
+}
+
 const utc = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d));
