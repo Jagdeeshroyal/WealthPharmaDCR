@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { first, run, type User } from './db';
@@ -35,7 +36,8 @@ export async function endOtherSessions(userId: number) {
   await run('DELETE FROM sessions WHERE user_id = ? AND token != ?', userId, token);
 }
 
-export async function currentUser(): Promise<User | null> {
+// Cached per request: the layout and the page both ask, so the session is read (and refreshed) once.
+export const currentUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const now = Date.now();
@@ -51,7 +53,7 @@ export async function currentUser(): Promise<User | null> {
   }
   const { session_expires_at: _, ...user } = row;
   return user as User;
-}
+});
 
 export async function requireUser(): Promise<User> {
   const user = await currentUser();

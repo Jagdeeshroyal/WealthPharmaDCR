@@ -13,10 +13,12 @@ export const dynamic = 'force-dynamic';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const status = await evaluateUser(user);
+  const [status, notices] = await Promise.all([
+    evaluateUser(user),
+    all<{ id: number; message: string; created_at: string }>(
+      'SELECT id, message, created_at FROM notifications WHERE user_id = ? AND read_at IS NULL ORDER BY id', user.id),
+  ]);
   const isManager = user.role === 'MANAGER';
-  const notices = await all<{ id: number; message: string; created_at: string }>(
-    'SELECT id, message, created_at FROM notifications WHERE user_id = ? AND read_at IS NULL ORDER BY id', user.id);
   return (
     <>
       <header className="topbar">
