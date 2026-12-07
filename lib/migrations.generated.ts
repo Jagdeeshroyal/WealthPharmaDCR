@@ -172,5 +172,12 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
     "statements": [
       "CREATE TABLE password_resets (\n  token_hash TEXT PRIMARY KEY,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  expires_at TEXT NOT NULL,\n  created_at TEXT NOT NULL\n)"
     ]
+  },
+  {
+    "name": "0021_dcr_multi_territory.sql",
+    "statements": [
+      "CREATE TABLE dcr_territories (\n  dcr_id INTEGER NOT NULL REFERENCES dcr(id) ON DELETE CASCADE,\n  town_id INTEGER NOT NULL REFERENCES towns(id),\n  PRIMARY KEY (dcr_id, town_id)\n)",
+      "INSERT INTO dcr_territories (dcr_id, town_id) SELECT id, town_id FROM dcr"
+    ]
   }
 ];

@@ -138,6 +138,9 @@ export function getUser(id: number): Promise<User | null> {
   return first<User>('SELECT * FROM users WHERE id = ?', id);
 }
 
+/** SQL expression for the territory names a DCR aliased `d` covered ('A, B'); `t` must be its primary town (d.town_id). */
+export const DCR_TERRITORY_NAMES = `COALESCE((SELECT GROUP_CONCAT(x.name, ', ') FROM dcr_territories dt JOIN towns x ON x.id = dt.town_id WHERE dt.dcr_id = d.id), t.name)`;
+
 /** Towns a user may report on: their assigned towns, or all towns when none are assigned. */
 /** Main territories (not sub-territories) the user can pick in a DCR. */
 export async function townsForUser(userId: number): Promise<{ id: number; name: string; district: string; distance_km: number }[]> {

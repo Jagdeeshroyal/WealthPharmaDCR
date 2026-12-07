@@ -1,6 +1,6 @@
 import { requireUser } from '@/lib/auth';
 import { REPORT_MONTHS, UNPAID_LEAVE, designationOf } from '@/lib/constants';
-import { all, inList, subordinateIds } from '@/lib/db';
+import { DCR_TERRITORY_NAMES, all, inList, subordinateIds } from '@/lib/db';
 import { fmtDate, isYmd, threeMonthsAgo, ymd } from '@/lib/dates';
 import { vacationDays, type VacationDay } from '@/lib/vacation';
 import DateInput from '../../DateInput';
@@ -30,7 +30,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   const dcrs = ids.length
     ? await all<DcrRow>(`
-        SELECT d.id, d.user_id, d.report_date, d.submitted_at, u.name AS user_name, t.name AS town, t.district,
+        SELECT d.id, d.user_id, d.report_date, d.submitted_at, u.name AS user_name, ${DCR_TERRITORY_NAMES} AS town, t.district,
                COUNT(e.id) AS doctors, COALESCE(SUM(e.confirmed_sale),0) AS confirmed, d.joint_from, j.name AS joint_name, d.travel_km, d.km_status,
                (SELECT GROUP_CONCAT(s.name, ', ') FROM dcr_sub_territories ds JOIN towns s ON s.id = ds.town_id WHERE ds.dcr_id = d.id) AS subs,
                EXISTS (SELECT 1 FROM dcr_corrections c WHERE c.user_id = d.user_id AND c.report_date = d.report_date AND c.action = 'UNLOCK' AND c.done_at IS NULL) AS unlocked
@@ -124,7 +124,7 @@ function DcrDetails({ d, entries, joint, isManager, canCorrect }: { d: DcrRow; e
         {isManager && <span>{d.user_name}</span>}
         {!!d.unlocked && <span className="badge PENDING">UNLOCKED FOR CORRECTION</span>}
         {d.joint_name && <span className="badge PENDING" title="Joint work: these calls are also in that employee's DCR and are counted once in the totals">JOINT WITH {d.joint_name.toUpperCase()}</span>}
-        <span className="muted">{d.town}, {d.district}{d.subs ? ` → ${d.subs}` : ''}</span>
+        <span className="muted">{d.town.includes(', ') ? d.town : `${d.town}, ${d.district}`}{d.subs ? ` → ${d.subs}` : ''}</span>
         {joint.length > 0 && (
           <span className="small">Joint work: {joint.map((j, i) => (
             <span key={i}>{i > 0 && ', '}<strong>{j.name}</strong> ({designationOf(j.designation)?.key ?? '—'}){j.status === 'DRAFT' && <span className="badge PENDING" style={{ marginLeft: 4 }}>REVIEW PENDING</span>}</span>

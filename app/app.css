@@ -52,6 +52,13 @@ a{color:inherit}
 textarea.wp-input{min-height:80px;resize:vertical}
 select.wp-input{appearance:none;-webkit-appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 8px;cursor:pointer}
 select.wp-input:disabled{cursor:not-allowed;opacity:.6}
+.multi-select{position:relative;max-width:100%}
+.multi-select-btn{display:block;text-align:left;font:inherit;color:inherit;padding-right:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:12px 8px;cursor:pointer}
+.multi-select-btn:disabled{cursor:not-allowed;opacity:.6}
+.multi-select-menu{position:absolute;z-index:20;top:calc(100% + 4px);left:0;min-width:100%;max-height:280px;overflow:auto;background:var(--surface);border:1px solid var(--border-2);border-radius:8px;box-shadow:0 8px 24px #0000001f;padding:6px}
+.multi-select-menu label{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;font-size:14px;white-space:nowrap;cursor:pointer}
+.multi-select-menu label:hover,.multi-select-menu label.on{background:#32152f0d}
+.multi-select-menu input{width:14px;height:14px;margin:0;accent-color:var(--aub)}
 .wp-input[readonly]{background-color:var(--silver);color:var(--muted-2);cursor:default}
 .wp-button{padding:12px 20px}
 .wp-button:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}

@@ -1,6 +1,6 @@
 import { requireManager } from '@/lib/auth';
 import { BLOCK_AFTER_DAYS, REMIND_AFTER_DAYS, evaluateUser } from '@/lib/compliance';
-import { all, inList, subordinateIds, type User } from '@/lib/db';
+import { DCR_TERRITORY_NAMES, all, inList, subordinateIds, type User } from '@/lib/db';
 import { fmtDate, ymd } from '@/lib/dates';
 import { leaveBalances, unpaidLeaveDays } from '@/lib/leaveBalance';
 import { DESIGNATIONS, levelOf, roleLabel } from '@/lib/constants';
@@ -26,7 +26,7 @@ export default async function TeamPage() {
         all<{ id: number; name: string; district: string }>('SELECT id, name, district FROM towns WHERE parent_town_id IS NULL ORDER BY name'),
         all<{ user_id: number; town_id: number; name: string }>(`SELECT ut.user_id, ut.town_id, t.name FROM user_towns ut JOIN towns t ON t.id = ut.town_id WHERE ut.user_id IN (${p}) ORDER BY t.name`, ...ids),
         all<{ id: number; emp: string; mgr: string; reason: string; created_at: string }>(`SELECT l.*, u.name AS emp, m.name AS mgr FROM unblock_log l JOIN users u ON u.id = l.user_id JOIN users m ON m.id = l.manager_id WHERE l.user_id IN (${p}) ORDER BY l.id DESC LIMIT 20`, ...ids),
-        all<Claim>(`SELECT d.id, d.report_date, u.name AS emp, t.name AS town, d.route_key, d.travel_km FROM dcr d JOIN users u ON u.id = d.user_id JOIN towns t ON t.id = d.town_id
+        all<Claim>(`SELECT d.id, d.report_date, u.name AS emp, ${DCR_TERRITORY_NAMES} AS town, d.route_key, d.travel_km FROM dcr d JOIN users u ON u.id = d.user_id JOIN towns t ON t.id = d.town_id
           WHERE d.user_id IN (${p}) AND d.status = 'SUBMITTED' AND d.km_status = 'PENDING' ORDER BY d.report_date`, ...ids),
       ])
     : [[], [], [], [], []];
@@ -48,10 +48,10 @@ export default async function TeamPage() {
       {claims.length > 0 && (
         <section>
           <h2>Travel km to approve ({claims.length})</h2>
-          <p className="muted small">New territory + sub-territory combinations. The km you approve is saved for the route and used automatically on later DCRs.</p>
+          <p className="muted small">New territory + sub-territory combinations (including several territories in a day). The km you approve is saved for the route and used automatically on later DCRs.</p>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Employee</th><th>Territory</th><th>Sub-territories</th><th className="num">Claimed km</th><th>Approve km</th></tr></thead>
+              <thead><tr><th>Date</th><th>Employee</th><th>Territories</th><th>Sub-territories</th><th className="num">Claimed km</th><th>Approve km</th></tr></thead>
               <tbody>{claims.map((c) => (
                 <tr key={c.id}><td>{fmtDate(c.report_date)}</td><td>{c.emp}</td><td>{c.town}</td>
                   <td>{c.route_key.split('|')[1].split(',').filter(Boolean).map((id) => subName.get(id) ?? `#${id}`).join(', ')}</td>

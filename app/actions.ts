@@ -96,13 +96,14 @@ export async function resetPasswordWithToken(input: { token: string; next: strin
 
 export interface DcrInput {
   date: string;
-  townId: number;
+  /** Territories covered that day (one or more). */
+  townIds: number[];
   entries: { doctorId: number; confirmedSale: number; reason?: string }[];
   /** Joint work: also file this DCR, as a draft to review, for these managers from the user's reporting chain. */
   jointWith?: string[];
   /** Submitting a joint-work draft filed for this user: its date and territory are kept. */
   reviewId?: number;
-  /** Sub-territories of the territory also covered that day (any number, or none). */
+  /** Sub-territories of the chosen territories also covered that day (any number, or none). */
   subTerritoryIds?: number[];
   /** Round-trip km the user travelled, needed only when the route combination isn't known yet. */
   claimedKm?: number;
@@ -111,22 +112,30 @@ export interface DcrInput {
 }
 
 const MAX_KM = 2000;
+const MAX_TERRITORIES = 20;
 type Travel = { ok: true; key: string; km: number; status: KmStatus } | { ok: false; error: string };
 
-/** The day's round-trip km: a known combination, territory only (2 x its distance), or the user's claim (pending approval). */
-async function travelFor(townId: number, subIds: number[], claimedKm: unknown, baseTownId: number | null): Promise<Travel> {
-  const key = routeKey(townId, subIds);
-  // At base (headquarters) with no sub-territories: no travel.
-  if (townId === baseTownId && !subIds.length) return { ok: true, key, km: 0, status: 'AUTO' };
+/** The day's round-trip km: a known combination, one territory only (2 x its distance), or the user's claim (pending approval). */
+async function travelFor(townIds: number[], subIds: number[], claimedKm: unknown, baseTownId: number | null): Promise<Travel> {
+  const key = routeKey(townIds, subIds);
+  const single = townIds.length === 1 && !subIds.length;
+  // At base (headquarters) alone with no sub-territories: no travel.
+  if (single && townIds[0] === baseTownId) return { ok: true, key, km: 0, status: 'AUTO' };
   const route = await first<{ round_trip_km: number }>('SELECT round_trip_km FROM route_distances WHERE route_key = ?', key);
   if (route) return { ok: true, key, km: route.round_trip_km, status: 'AUTO' };
-  if (!subIds.length) {
-    const town = await first<{ distance_km: number }>('SELECT distance_km FROM towns WHERE id = ?', townId);
+  if (single) {
+    const town = await first<{ distance_km: number }>('SELECT distance_km FROM towns WHERE id = ?', townIds[0]);
     return { ok: true, key, km: (town?.distance_km ?? 0) * 2, status: 'AUTO' };
   }
   if (typeof claimedKm !== 'number' || !Number.isFinite(claimedKm) || claimedKm <= 0 || claimedKm > MAX_KM)
     return { ok: false, error: `This route has no approved distance yet. Enter the round-trip km you travelled (1–${MAX_KM}).` };
   return { ok: true, key, km: Math.round(claimedKm * 10) / 10, status: 'PENDING' };
+}
+
+/** Territories a DCR covered, sorted (DCRs filed before multi-territory have only their town_id). */
+async function dcrTerritories(dcrId: number, townId: number): Promise<number[]> {
+  const rows = await all<{ town_id: number }>('SELECT town_id FROM dcr_territories WHERE dcr_id = ?', dcrId);
+  return [...new Set([townId, ...rows.map((r) => r.town_id)])].sort((a, b) => a - b);
 }
 
 type Draft = { id: number; report_date: string; town_id: number; joint_from: number };
@@ -149,11 +158,22 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
   const edit = !draft && input.editId != null ? await findUnlocked(input.editId, user.id) : null;
   if (!draft && input.editId != null && !edit) return fail('This DCR is not unlocked for editing. Ask your superior to unlock it.');
   const date = draft?.report_date ?? edit?.report_date ?? input.date;
-  const townId = draft?.town_id ?? input.townId;
+  // A joint draft keeps its territories; otherwise the ones selected. The lowest id is the DCR's primary territory.
+  const townIds = draft
+    ? await dcrTerritories(draft.id, draft.town_id)
+    : [...new Set((Array.isArray(input.townIds) ? input.townIds : []).filter((n) => Number.isInteger(n)))].sort((a, b) => a - b);
+  if (!townIds.length) return fail('Select the territory covered.');
+  if (townIds.length > MAX_TERRITORIES) return fail(`Select at most ${MAX_TERRITORIES} territories.`);
+  const townId = townIds[0];
+  const isMine = async (allowed: number[]) => {
+    const mine = new Set([...(await townsForUser(user.id)).map((t) => t.id), ...allowed]);
+    return townIds.every((id) => mine.has(id));
+  };
 
   const today = ymd();
   if (edit) {
-    if (townId !== edit.town_id && !(await townsForUser(user.id)).some((t) => t.id === townId)) return fail('Select one of your towns.');
+    // The corrected DCR's own territories stay allowed even if no longer assigned.
+    if (!(await isMine(await dcrTerritories(edit.id, edit.town_id)))) return fail('Select your own territories.');
   } else if (!draft) {
     if (!isYmd(date)) return fail('Select a valid date.');
     if (date > today) return fail('DCR cannot be submitted for a future date.');
@@ -165,7 +185,7 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
     if (existing) return fail(existing.status === 'DRAFT'
       ? `A joint DCR for ${fmtDate(date)} is waiting for your review. Review it instead.`
       : `DCR for ${fmtDate(date)} is already submitted.`);
-    if (!(await townsForUser(user.id)).some((t) => t.id === townId)) return fail('Select one of your towns.');
+    if (!(await isMine([]))) return fail('Select your own territories.');
   }
   if (isSunday(date)) return fail(`${fmtDate(date)} is a Sunday — weekly off. DCR not allowed.`);
   const [vacation] = await vacationDays([user.id], date, date);
@@ -177,22 +197,22 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
   if (entries.length < MIN_DOCTORS) return fail(`At least ${MIN_DOCTORS} doctors must be reported. You added ${entries.length}.`);
   const subIds = [...new Set((Array.isArray(input.subTerritoryIds) ? input.subTerritoryIds : []).filter((n) => Number.isInteger(n)))];
   if (subIds.length) {
-    const found = await all<{ id: number }>(`SELECT id FROM towns WHERE parent_town_id = ? AND id IN (${inList(subIds.length)})`, townId, ...subIds);
-    if (found.length !== subIds.length) return fail('Select sub-territories of the chosen territory.');
+    const found = await all<{ id: number }>(`SELECT id FROM towns WHERE parent_town_id IN (${inList(townIds.length)}) AND id IN (${inList(subIds.length)})`, ...townIds, ...subIds);
+    if (found.length !== subIds.length) return fail('Select sub-territories of the chosen territories.');
   }
-  const areas = [townId, ...subIds];
+  const areas = [...townIds, ...subIds];
   const valid = new Set((await all<{ id: number }>(`SELECT id FROM doctors WHERE town_id IN (${inList(areas.length)}) AND status = 'APPROVED' AND deleted_at IS NULL`, ...areas)).map((d) => d.id));
   const seen = new Set<number>();
   for (const [i, e] of entries.entries()) {
     const row = `Row ${i + 1}: `;
     if (seen.has(e.doctorId)) return fail(`${row}doctor is selected more than once.`);
     seen.add(e.doctorId);
-    if (!valid.has(e.doctorId)) return fail(`${row}select a doctor from the chosen territory or sub-territories.`);
+    if (!valid.has(e.doctorId)) return fail(`${row}select a doctor from the chosen territories or sub-territories.`);
     const v = e.confirmedSale;
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return fail(`${row}Business must be a number of 0 or more.`);
   }
 
-  const travel = await travelFor(townId, subIds, input.claimedKm, user.base_town_id);
+  const travel = await travelFor(townIds, subIds, input.claimedKm, user.base_town_id);
   if (!travel.ok) return fail(travel.error);
   // ZSM is the top DCR level: their km for a new route is approved on submit and saved as the route.
   const selfApproved = travel.status === 'PENDING' && selfApprovesKm(user);
@@ -223,19 +243,24 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
     uid, date, e.doctorId, e.confirmedSale, str(e.reason, 500) || null)));
   const insertSubs = (uid: number) => Promise.all(subIds.map((id) => stmt(
     'INSERT INTO dcr_sub_territories (dcr_id, town_id) VALUES ((SELECT id FROM dcr WHERE user_id = ? AND report_date = ?), ?)', uid, date, id)));
+  const insertTerritories = (uid: number) => Promise.all(townIds.map((id) => stmt(
+    'INSERT INTO dcr_territories (dcr_id, town_id) VALUES ((SELECT id FROM dcr WHERE user_id = ? AND report_date = ?), ?)', uid, date, id)));
   const own = draft
     ? [await stmt('DELETE FROM dcr_entries WHERE dcr_id = ?', draft.id), await stmt('DELETE FROM dcr_sub_territories WHERE dcr_id = ?', draft.id),
         await stmt("UPDATE dcr SET status = 'SUBMITTED', submitted_at = ?, route_key = ?, travel_km = ?, km_status = ? WHERE id = ?", stamp, travel.key, travel.km, travel.status, draft.id)]
     : edit
     ? [await stmt('DELETE FROM dcr_entries WHERE dcr_id = ?', edit.id), await stmt('DELETE FROM dcr_sub_territories WHERE dcr_id = ?', edit.id),
+        await stmt('DELETE FROM dcr_territories WHERE dcr_id = ?', edit.id),
         await stmt('UPDATE dcr SET town_id = ?, submitted_at = ?, route_key = ?, travel_km = ?, km_status = ?, km_decided_by = NULL WHERE id = ?',
-          townId, stamp, travel.key, travel.km, travel.status, edit.id)]
+          townId, stamp, travel.key, travel.km, travel.status, edit.id),
+        ...(await insertTerritories(user.id))]
     : [await stmt("INSERT INTO dcr (user_id, report_date, town_id, submitted_at, status, route_key, travel_km, km_status) VALUES (?, ?, ?, ?, 'SUBMITTED', ?, ?, ?)",
-        user.id, date, townId, stamp, travel.key, travel.km, travel.status)];
+        user.id, date, townId, stamp, travel.key, travel.km, travel.status),
+        ...(await insertTerritories(user.id))];
   const drafts = await Promise.all(jointTo.map(async (m) => [
     await stmt("INSERT INTO dcr (user_id, report_date, town_id, submitted_at, status, joint_from, route_key, travel_km, km_status) VALUES (?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?)",
       m.id, date, townId, stamp, user.id, travel.key, travel.km, travel.status),
-    ...(await insertEntries(m.id)), ...(await insertSubs(m.id)),
+    ...(await insertEntries(m.id)), ...(await insertSubs(m.id)), ...(await insertTerritories(m.id)),
   ]));
   // A km claim for an unknown route waits for the user's manager.
   const route = selfApproved
@@ -316,6 +341,7 @@ export async function deleteDcr(dcrId: number, reasonInput: string): Promise<Res
   await batch([
     await stmt(`DELETE FROM dcr_entries WHERE dcr_id IN (${inList(ids.length)})`, ...ids),
     await stmt(`DELETE FROM dcr_sub_territories WHERE dcr_id IN (${inList(ids.length)})`, ...ids),
+    await stmt(`DELETE FROM dcr_territories WHERE dcr_id IN (${inList(ids.length)})`, ...ids),
     await stmt(`DELETE FROM dcr WHERE id IN (${inList(ids.length)})`, ...ids),
     // An open unlock for that day is replaced by the delete.
     await stmt('UPDATE dcr_corrections SET done_at = ? WHERE user_id = ? AND report_date = ? AND done_at IS NULL', stamp, d.user_id, d.report_date),
@@ -380,7 +406,8 @@ export async function rejectJointDcr(id: number, reasonInput: string): Promise<R
   if (!reason) return fail('Enter a reason for rejecting.');
   const draft = await findDraft(id, user.id);
   if (!draft) return fail('This joint DCR was not found or is already reviewed.');
-  await batch([await stmt('DELETE FROM dcr_entries WHERE dcr_id = ?', id), await stmt('DELETE FROM dcr WHERE id = ?', id),
+  await batch([await stmt('DELETE FROM dcr_entries WHERE dcr_id = ?', id), await stmt('DELETE FROM dcr_sub_territories WHERE dcr_id = ?', id),
+    await stmt('DELETE FROM dcr_territories WHERE dcr_id = ?', id), await stmt('DELETE FROM dcr WHERE id = ?', id),
     await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', draft.joint_from,
       `${user.name} rejected your joint DCR for ${fmtDate(draft.report_date)}. Reason: ${reason}`, nowStamp())]);
   const emp = await getUser(draft.joint_from);

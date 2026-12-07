@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { deleteRoute, saveRoute } from '../../../actions';
-import { routeKey } from '@/lib/routes';
+import { routeKey, subIdsOf, territoryIdsOf } from '@/lib/routes';
 import { fmtDate } from '@/lib/dates';
 import SavedModal from '../../SavedModal';
 import { useSubmit } from '../../useSubmit';
@@ -12,7 +12,6 @@ type Territory = { id: number; name: string; district: string; distance_km: numb
 type Sub = { id: number; name: string; parentId: number };
 type Route = { key: string; territoryId: number; km: number; savedBy: string; savedOn: string };
 
-const subIdsOf = (key: string) => key.split('|')[1].split(',').filter(Boolean).map(Number);
 
 export default function Routes({ territories, subs, routes }: { territories: Territory[]; subs: Sub[]; routes: Route[] }) {
   const [townId, setTownId] = useState('');
@@ -33,8 +32,8 @@ export default function Routes({ territories, subs, routes }: { territories: Ter
   const existing = townId ? routes.find((r) => r.key === routeKey(Number(townId), subIds)) : undefined;
   const label = (r: Route) => subIdsOf(r.key).map((id) => subName.get(id) ?? `#${id}`).join(', ') || 'Territory only';
   const shown = routes
-    .filter((r) => !filter || String(r.territoryId) === filter)
-    .map((r) => ({ ...r, town: townName.get(r.territoryId) ?? `#${r.territoryId}`, subs: label(r) }))
+    .filter((r) => !filter || territoryIdsOf(r.key).includes(Number(filter)))
+    .map((r) => ({ ...r, multi: territoryIdsOf(r.key).length > 1, town: territoryIdsOf(r.key).map((id) => townName.get(id) ?? `#${id}`).join(' + '), subs: label(r) }))
     .sort((a, b) => a.town.localeCompare(b.town) || subIdsOf(a.key).length - subIdsOf(b.key).length || a.subs.localeCompare(b.subs));
 
   const pickTown = (id: string) => { setTownId(id); setSubIds([]); setKm(''); };
@@ -97,7 +96,7 @@ export default function Routes({ territories, subs, routes }: { territories: Ter
               {shown.map((r) => (
                 <tr key={r.key}><td>{r.town}</td><td>{r.subs}</td><td className="num">{r.km}</td><td>{r.savedBy}</td><td className="small">{fmtDate(r.savedOn)}</td>
                   <td><div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                    <button type="button" className="wp-button ghost sm" onClick={() => edit(r)}>EDIT</button>
+                    {!r.multi && <button type="button" className="wp-button ghost sm" onClick={() => edit(r)}>EDIT</button>}
                     <button type="button" className="wp-button ghost sm" disabled={pending} aria-label={`Delete route ${r.town} ${r.subs}`}
                       onClick={() => confirm(`Delete route ${r.town} → ${r.subs}?`) && run(() => deleteRoute(r.key), undefined, false)}>✕</button>
                   </div></td></tr>

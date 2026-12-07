@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { rejectJointDcr, submitDcr } from '../../actions';
 import SavedModal from '../SavedModal';
@@ -16,9 +16,9 @@ export interface DoctorOpt { id: number; name: string; specialization: string; s
 
 interface Row { key: number; doctorId: string; confirmed: string; reason: string }
 /** A joint-work DCR an employee filed for this user, opened for review. */
-export interface ReviewDraft { id: number; date: string; townId: number; fromName: string; subIds: number[]; rows: Omit<Row, 'key'>[] }
+export interface ReviewDraft { id: number; date: string; townIds: number[]; fromName: string; subIds: number[]; rows: Omit<Row, 'key'>[] }
 /** The user's own DCR a superior unlocked for correction: date fixed, everything else editable. */
-export interface EditDcr { id: number; date: string; townId: number; byName: string; reason: string; subIds: number[]; rows: Omit<Row, 'key'>[] }
+export interface EditDcr { id: number; date: string; townIds: number[]; byName: string; reason: string; subIds: number[]; rows: Omit<Row, 'key'>[] }
 
 const INITIAL_ROWS = 12; // rows shown on load; only filled rows are submitted (min is minDoctors)
 let nextKey = 1;
@@ -44,7 +44,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
   vacation: Record<string, string>;
   /** Joint-work managers in the user's reporting line; name is null when the post isn't filled. */
   joint: JointOpt[];
-  /** When set, the form edits this draft: date and territory are fixed. */
+  /** When set, the form edits this draft: date and territories are fixed. */
   review?: ReviewDraft;
   /** When set, the form corrects this unlocked DCR. */
   edit?: EditDcr;
@@ -56,7 +56,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
   const router = useRouter();
   const loaded = review ?? edit;
   const [date, setDate] = useState(loaded?.date ?? initialDate ?? today);
-  const [townId, setTownId] = useState(loaded ? String(loaded.townId) : '');
+  const [townIds, setTownIds] = useState<number[]>(loaded?.townIds ?? []);
   const [jointWith, setJointWith] = useState<string[]>([]);
   const [subIds, setSubIds] = useState<number[]>(loaded?.subIds ?? []);
   const [claimedKm, setClaimedKm] = useState('');
@@ -69,38 +69,42 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
   const [rejectError, setRejectError] = useState('');
   // Only a fresh DCR keeps a browser draft; reviews, corrections and re-files start from server data.
   const draft = useDraft('dcr',
-    { date, townId, jointWith, subIds, claimedKm, rows: rows.filter((x) => !isBlankRow(x)).map(({ key: _, ...x }) => x) },
+    { date, townIds, jointWith, subIds, claimedKm, rows: rows.filter((x) => !isBlankRow(x)).map(({ key: _, ...x }) => x) },
     (d) => {
       // Keep only territories, sub-territories and doctors still available.
-      if (!towns.some((t) => String(t.id) === d.townId)) return;
+      const keptTowns = (d.townIds ?? []).filter((id) => towns.some((t) => t.id === id));
+      if (!keptTowns.length) return;
       const docIds = new Set(doctors.map((x) => String(x.id)));
-      const subOk = new Set(subs.filter((x) => String(x.townId) === d.townId).map((x) => x.id));
+      const subOk = new Set(subs.filter((x) => keptTowns.includes(x.townId)).map((x) => x.id));
       const kept = (d.rows ?? []).map((x) => (docIds.has(x.doctorId) ? x : { ...x, doctorId: '' })).filter((x) => !isBlankRow(x));
       setDate(d.date || today);
-      setTownId(d.townId!);
+      setTownIds(keptTowns);
       setJointWith(d.jointWith ?? []);
       setSubIds((d.subIds ?? []).filter((id) => subOk.has(id)));
       setClaimedKm(d.claimedKm ?? '');
       setRows([...kept.map((x) => ({ ...x, key: nextKey++ })), ...blankRows(Math.max(0, INITIAL_ROWS - kept.length))]);
     },
-    { enabled: !loaded && !initialDate, isEmpty: (v) => !v.townId && !v.rows.length });
+    { enabled: !loaded && !initialDate, isEmpty: (v) => !v.townIds.length && !v.rows.length });
   const discardDraft = () => {
     setDate(today);
-    setTownId('');
+    setTownIds([]);
     setJointWith([]);
     setSubIds([]);
     setClaimedKm('');
     setRows(blankRows(INITIAL_ROWS));
   };
 
-  const townSubs = subs.filter((s) => String(s.townId) === townId);
-  const town = towns.find((t) => String(t.id) === townId);
-  // Known route → its km; territory only → 2 x distance; otherwise the user enters km for approval.
-  const atBase = !!town && town.id === baseTownId && !subIds.length;
-  const knownKm = !town ? null : atBase ? 0 : routes[routeKey(town.id, subIds)] ?? (subIds.length ? null : town.distance_km * 2);
-  // Doctors of the territory and of the sub-territories ticked.
-  const townDoctors = useMemo(() => doctors.filter((d) => String(d.townId) === townId || subIds.includes(d.townId)), [doctors, townId, subIds]);
+  const hasTown = townIds.length > 0;
+  const townSubs = subs.filter((s) => townIds.includes(s.townId));
+  // One territory alone (no sub-territories): base → 0 km, else 2 x its distance unless a route is saved.
+  const single = townIds.length === 1 && !subIds.length ? towns.find((t) => t.id === townIds[0]) : undefined;
+  const atBase = !!single && single.id === baseTownId;
+  // Known route → its km; one territory only → 2 x distance; otherwise the user enters km for approval.
+  const knownKm = !hasTown ? null : atBase ? 0 : routes[routeKey(townIds, subIds)] ?? (single ? single.distance_km * 2 : null);
+  // Doctors of the territories and of the sub-territories ticked.
+  const townDoctors = useMemo(() => doctors.filter((d) => townIds.includes(d.townId) || subIds.includes(d.townId)), [doctors, townIds, subIds]);
   const subName = useMemo(() => new Map(subs.map((s) => [s.id, s.name])), [subs]);
+  const townName = useMemo(() => new Map(towns.map((t) => [t.id, t.name])), [towns]);
   const filled = rows.filter((r) => r.doctorId);
   const totalBusiness = filled.reduce((t, r) => t + (Number(r.confirmed) || 0), 0);
   const alreadySubmitted = !loaded && submittedDates.includes(date);
@@ -118,16 +122,19 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
   const locked = !!offMessage;
   const doctorById = useMemo(() => new Map(doctors.map((d) => [String(d.id), d])), [doctors]);
   // Town select sized to its longest option + 2 characters (plus padding/arrow).
-  const townChars = Math.max('Select territory…'.length, ...towns.map((t) => `${t.name} (${t.district})`.length)) + 2;
+  const townChars = Math.max('Select territories…'.length, ...towns.map((t) => `${t.name} (${t.district})`.length)) + 2;
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: number) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
 
-  const changeTown = (id: string) => {
-    setTownId(id);
-    setSubIds([]);
+  // Unticking a territory drops its sub-territories and the rows for their doctors and its own.
+  const toggleTown = (id: number, on: boolean) => {
+    setTownIds((ids) => (on ? [...ids, id] : ids.filter((i) => i !== id)));
     setClaimedKm('');
-    setRows(blankRows(INITIAL_ROWS)); // doctors are town-specific
+    if (on) return;
+    const gone = new Set([id, ...subs.filter((s) => s.townId === id).map((s) => s.id)]);
+    setSubIds((ids) => ids.filter((i) => !gone.has(i)));
+    setRows((rs) => rs.map((r) => (gone.has(doctorById.get(r.doctorId)?.townId ?? -1) ? { ...r, doctorId: '', confirmed: '', reason: '' } : r)));
   };
 
   // Unticking a sub-territory removes rows for its doctors.
@@ -139,7 +146,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
 
   const validate = (): string => {
     if (!date) return 'Enter a valid date as DD/MM/YYYY.';
-    if (!townId) return 'Select the territory covered.';
+    if (!hasTown) return 'Select the territories covered.';
     if (alreadySubmitted) return 'DCR for this date is already submitted.';
     if (draftFrom) return `A joint DCR from ${draftFrom} for this date is waiting for your review. Review it instead.`;
     if (offMessage) return offMessage;
@@ -162,7 +169,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
     start(async () => {
       const res = await submitDcr({
         date,
-        townId: Number(townId),
+        townIds,
         jointWith,
         reviewId: review?.id,
         editId: edit?.id,
@@ -195,7 +202,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
       router.refresh();
       return;
     }
-    setTownId('');
+    setTownIds([]);
     setJointWith([]);
     setSubIds([]);
     setClaimedKm('');
@@ -216,11 +223,8 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
             {draftFrom && <span className="wp-error">Joint DCR from {draftFrom} waiting for your review.</span>}
           </div>
           <div className="field">
-            <label htmlFor="town">Territory covered</label>
-            <select id="town" className="wp-input" style={{ width: `calc(${townChars}ch + 64px)` }} value={townId} onChange={(e) => changeTown(e.target.value)} disabled={!!review || locked} required>
-              <option value="">Select territory…</option>
-              {towns.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.district})</option>)}
-            </select>
+            <label htmlFor="town">Territories covered</label>
+            <TownMultiSelect towns={towns} selected={townIds} onToggle={toggleTown} disabled={!!review || locked} width={`calc(${townChars}ch + 64px)`} />
           </div>
           {joint.length > 0 && (
             <fieldset className="field joint-with">
@@ -251,7 +255,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
             </div>
           </fieldset>
         )}
-        {town && (knownKm != null
+        {hasTown && (knownKm != null
           ? <p className="travel-km">{atBase ? <>Base (headquarters) — <strong>no travel km</strong></> : <>Travel (round trip): <strong>{knownKm} km</strong></>}</p>
           : <div className="field travel-km">
               <label htmlFor="claimed-km">Round-trip km travelled</label>
@@ -259,8 +263,8 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
               <span className="muted small">{selfApproves ? 'New route — the km you enter is saved for this route and filled in automatically next time.' : 'New route — your manager approves the km, then it is filled in automatically next time.'}</span>
             </div>)}
         {towns.length === 0 && <p className="muted small">No territories yet — a manager must add territories first.</p>}
-        {townId && townDoctors.length < minDoctors && (
-          <p className="wp-error">Only {townDoctors.length} approved doctor(s) in this territory and the sub-territories ticked. Add doctors under Manage → Doctors (needs manager approval).</p>
+        {hasTown && townDoctors.length < minDoctors && (
+          <p className="wp-error">Only {townDoctors.length} approved doctor(s) in the territories and sub-territories ticked. Add doctors under Manage → Doctors (needs manager approval).</p>
         )}
       </div>
 
@@ -276,9 +280,9 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
                 <tr key={r.key}>
                   <td className="idx">{i + 1}</td>
                   <td>
-                    <select className="wp-input" value={r.doctorId} disabled={!townId || locked} onChange={(e) => update(r.key, { doctorId: e.target.value })} aria-label={`Doctor row ${i + 1}`}>
-                      <option value="">{townId ? 'Select doctor…' : 'Select territory first'}</option>
-                      {townDoctors.filter((d) => !taken.has(String(d.id))).map((d) => <option key={d.id} value={d.id}>Dr. {d.name}{subName.has(d.townId) ? ` — ${subName.get(d.townId)}` : ''}</option>)}
+                    <select className="wp-input" value={r.doctorId} disabled={!hasTown || locked} onChange={(e) => update(r.key, { doctorId: e.target.value })} aria-label={`Doctor row ${i + 1}`}>
+                      <option value="">{hasTown ? 'Select doctor…' : 'Select territory first'}</option>
+                      {townDoctors.filter((d) => !taken.has(String(d.id))).map((d) => <option key={d.id} value={d.id}>Dr. {d.name}{subName.has(d.townId) ? ` — ${subName.get(d.townId)}` : townIds.length > 1 ? ` — ${townName.get(d.townId)}` : ''}</option>)}
                     </select>
                   </td>
                   <td className="spec"><input className="wp-input" readOnly tabIndex={-1} value={doctorById.get(r.doctorId)?.specialization ?? ''} aria-label={`Speciality row ${i + 1}`} /></td>
@@ -297,7 +301,7 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
       </div>
 
       <div className="row">
-        <button type="button" className="wp-button outline" onClick={() => setRows((rs) => [...rs, blankRow()])} disabled={!townId || locked}>+ ADD DOCTOR ROW</button>
+        <button type="button" className="wp-button outline" onClick={() => setRows((rs) => [...rs, blankRow()])} disabled={!hasTown || locked}>+ ADD DOCTOR ROW</button>
         <span className="spacer" />
         {error && <span className="wp-error">{error}</span>}
         {loaded && <button type="button" className="wp-button outline" onClick={() => router.push('/dcr')}>CANCEL</button>}
@@ -322,5 +326,37 @@ export default function DcrForm({ today, todayOpen, minDate, initialDate, edit, 
 
       {saved && <SavedModal message={review ? 'Joint DCR submitted.' : edit ? 'DCR corrected and saved.' : 'Your DCR has been submitted.'} onOk={onOk} />}
     </form>
+  );
+}
+
+/** Dropdown of the user's territories with a checkbox each: any number can be ticked. */
+function TownMultiSelect({ towns, selected, onToggle, disabled, width }: {
+  towns: TownOpt[]; selected: number[]; onToggle: (id: number, on: boolean) => void; disabled: boolean; width: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const names = towns.filter((t) => selected.includes(t.id)).map((t) => t.name);
+  return (
+    <div className="multi-select" ref={ref} style={{ width }} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button type="button" id="town" className="wp-input multi-select-btn" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className={names.length ? '' : 'muted'}>{names.length ? names.join(', ') : 'Select territories…'}</span>
+      </button>
+      {open && !disabled && (
+        <div className="multi-select-menu" role="listbox" aria-multiselectable="true">
+          {towns.map((t) => (
+            <label key={t.id} className={selected.includes(t.id) ? 'on' : ''}>
+              <input type="checkbox" checked={selected.includes(t.id)} onChange={(e) => onToggle(t.id, e.target.checked)} />
+              {t.name} <span className="muted small">({t.district})</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
