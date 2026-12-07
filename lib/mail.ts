@@ -20,8 +20,9 @@ export async function sendMail(mail: Mail): Promise<void> {
     return;
   }
   try {
-    // Loaded only when sending: it needs Cloudflare's socket API, which exists in the Worker, not in `next dev`.
-    const { WorkerMailer } = await import('worker-mailer');
+    // Set by worker.ts (needs Cloudflare's socket API): present in the deployed Worker and `npm run preview`, not in `next dev`.
+    const WorkerMailer = (globalThis as { __workerMailer?: typeof import('worker-mailer').WorkerMailer }).__workerMailer;
+    if (!WorkerMailer) throw new Error('Mailer not available: email is sent only by the Worker (deploy or `npm run preview`), not `next dev`.');
     await WorkerMailer.send(
       { host: 'smtp.gmail.com', port: 465, secure: true, authType: 'plain', credentials: { username: user, password: pass } },
       { from: { name: 'Wealth Pharma DCR', email: user }, to, cc: cc.length ? cc : undefined, subject: mail.subject, text: mail.text },
