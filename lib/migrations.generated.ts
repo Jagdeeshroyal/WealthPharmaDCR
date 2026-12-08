@@ -193,5 +193,12 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "CREATE TABLE expense_days (\n  month_id INTEGER NOT NULL REFERENCES expense_months(id) ON DELETE CASCADE,\n  report_date TEXT NOT NULL,\n  territories TEXT NOT NULL,\n  at_base INTEGER NOT NULL,\n  km REAL NOT NULL,\n  calc_da REAL NOT NULL,\n  calc_travel REAL NOT NULL,\n  da REAL NOT NULL,\n  travel REAL NOT NULL,\n  PRIMARY KEY (month_id, report_date)\n)",
       "CREATE TABLE payslips (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  month TEXT NOT NULL,\n  file_name TEXT NOT NULL,\n  content BLOB NOT NULL,\n  size INTEGER NOT NULL,\n  uploaded_by INTEGER NOT NULL REFERENCES users(id),\n  uploaded_at TEXT NOT NULL,\n  UNIQUE (user_id, month)\n)"
     ]
+  },
+  {
+    "name": "0024_hr_tables.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS hr_employees (id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, data TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS hr_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+    ]
   }
 ];

@@ -5,7 +5,9 @@ import { all, inList, salesApprover, selfApproves, subordinateIds } from '@/lib/
 import { fmtDate } from '@/lib/dates';
 import { canApproveMonth, computeExpenses, fmtMonth, inr, isMonth, monthStart, visibleMonths, type ExpenseDay } from '@/lib/expenses';
 import ExpenseReview from './ExpenseReview';
+import PayslipGenerate from './PayslipGenerate';
 import PayslipUpload, { DeletePayslip } from './PayslipUpload';
+import { payslipPeople } from '@/lib/payslip';
 
 type ApprovedMonth = { id: number; user_id: number; month: string; da_total: number; travel_total: number; total: number; note: string | null; approver: string; approved_at: string };
 type Payslip = { id: number; month: string; file_name: string; size: number; uploaded_at: string };
@@ -64,14 +66,15 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
     ? { name: teamName.get(reviewEmp)!, ...(await computeExpenses(reviewEmp, reviewMonth)) }
     : null;
 
-  // Admin: payslip uploads.
-  const [people, uploads] = user.is_admin
+  // Admin: payslip generation and uploads.
+  const [people, uploads, hrPeople] = user.is_admin
     ? await Promise.all([
         all<{ id: number; name: string; username: string }>('SELECT id, name, username FROM users WHERE active = 1 ORDER BY name'),
         all<Payslip & { name: string }>(`SELECT p.id, p.month, p.file_name, p.size, p.uploaded_at, u.name FROM payslips p JOIN users u ON u.id = p.user_id
           WHERE p.month >= ? ORDER BY p.month DESC, u.name`, oldest),
+        payslipPeople(),
       ])
-    : [[], []];
+    : [[], [], []];
 
   return (
     <div className="stack">
@@ -149,6 +152,13 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             </div>
           )}
           {teamApproved.length > 0 && <TeamApproved rows={teamApproved} names={teamName} />}
+        </section>
+      )}
+
+      {!!user.is_admin && (
+        <section className="wp-card">
+          <h2>Generate payslip</h2>
+          {hrPeople.length === 0 ? <div className="empty">No employees with an HR record.</div> : <PayslipGenerate people={hrPeople} maxMonth={canApproveMonth(months[0]) ? months[0] : months[1]} />}
         </section>
       )}
 

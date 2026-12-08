@@ -14,6 +14,8 @@ import { vacationDays } from '@/lib/vacation';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '@/lib/password';
 import { routeKey, type KmStatus } from '@/lib/routes';
 import { resetTokenUser } from '@/lib/passwordReset';
+import { payslipData } from '@/lib/payslip';
+import type { PayslipData } from '@/lib/salary';
 import { canApproveMonth, computeExpenses, fmtMonth, inr as rupees, isMonth, roundRs, totals, visibleMonths } from '@/lib/expenses';
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
@@ -973,7 +975,17 @@ export async function uploadPayslip(form: FormData): Promise<Result> {
       `Your payslip for ${fmtMonth(month)} is available under Expenses & Payslips.`, stamp),
   ]);
   revalidatePath('/expenses');
-  return { ok: true, message: `Payslip for ${emp.name}, ${fmtMonth(month)} uploaded.` };
+  return { ok: true, message: `Payslip for ${emp.name}, ${fmtMonth(month)} ${form.get('generated') ? 'generated' : 'uploaded'}.` };
+}
+
+/** Admin: the figures for a generated payslip (salary from the HR panel record). The browser draws the PDF and saves it with uploadPayslip. */
+export async function getPayslipData(userId: number, month: string, lopDays: number): Promise<{ ok: true; data: PayslipData; exists: boolean } | { ok: false; error: string }> {
+  await requireAdmin();
+  if (!isMonth(month) || !canApproveMonth(month)) return { ok: false, error: 'A payslip can be generated from the last day of the month.' };
+  const data = await payslipData(Number(userId) || 0, month, Number(lopDays));
+  if (typeof data === 'string') return { ok: false, error: data };
+  const exists = !!(await first('SELECT 1 FROM payslips WHERE user_id = ? AND month = ?', Number(userId) || 0, month));
+  return { ok: true, data, exists };
 }
 
 export async function deletePayslip(id: number): Promise<Result> {
