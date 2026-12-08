@@ -1,6 +1,6 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { MIGRATIONS } from './migrations.generated';
-import { DCR_MAX_LEVEL, DESIGNATIONS, designationOf } from './constants';
+import { DCR_MAX_LEVEL, DESIGNATIONS, designationOf, filesDcr } from './constants';
 
 export type Role = 'EMPLOYEE' | 'MANAGER';
 
@@ -132,6 +132,26 @@ export async function jointManagers(userId: number, keys: string[]): Promise<Rec
   const out: Record<string, { id: number; name: string }> = {};
   for (const r of rows) if (keys.includes(r.designation) && r.active && !out[r.designation]) out[r.designation] = { id: r.id, name: r.name };
   return out;
+}
+
+/**
+ * Who approves a user's expenses and km claims: the nearest active person above them in sales (DSM to ZSM).
+ * MD and CEO aren't part of sales, so with no one there (e.g. today's DSM, or a ZSM) the user does it themselves: null.
+ */
+export async function salesApprover(userId: number): Promise<number | null> {
+  const keys = DESIGNATIONS.filter((d) => d.level >= 2 && d.level <= DCR_MAX_LEVEL).map((d) => d.key);
+  const row = await first<{ id: number }>(`
+    WITH RECURSIVE up(id, depth) AS (
+      SELECT manager_id, 1 FROM users WHERE id = ?1 AND manager_id IS NOT NULL
+      UNION SELECT u.manager_id, up.depth + 1 FROM users u JOIN up ON u.id = up.id WHERE u.manager_id IS NOT NULL AND up.depth < 20
+    ) SELECT u.id FROM up JOIN users u ON u.id = up.id
+      WHERE u.active = 1 AND u.designation IN (${inList(keys.length)}) ORDER BY up.depth LIMIT 1`, userId, ...keys);
+  return row?.id ?? null;
+}
+
+/** DCR filers with no sales manager above them approve their own km claims and submit their own expenses. */
+export async function selfApproves(u: { id: number; is_admin: number; designation?: string | null }): Promise<boolean> {
+  return filesDcr(u) && (await salesApprover(u.id)) === null;
 }
 
 export function getUser(id: number): Promise<User | null> {

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { filesDcr } from '@/lib/constants';
-import { all, inList, subordinateIds } from '@/lib/db';
+import { all, inList, salesApprover, selfApproves, subordinateIds } from '@/lib/db';
 import { fmtDate } from '@/lib/dates';
 import { canApproveMonth, computeExpenses, fmtMonth, inr, isMonth, monthStart, visibleMonths, type ExpenseDay } from '@/lib/expenses';
 import ExpenseReview from './ExpenseReview';
@@ -24,12 +24,25 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   ]);
   const mineDays = await daysOf(mine.map((m) => m.id));
 
-  // Manager: team months with submitted DCRs, not yet approved, that can be approved now.
-  const subIds = isManager ? await subordinateIds(user.id) : [];
-  const team = subIds.length
+  // No sales manager above (e.g. DSM today): the user submits their own months.
+  const ownSubmit = await selfApproves(user);
+  const ownPending = ownSubmit
+    ? (await all<{ month: string }>(`SELECT DISTINCT substr(d.report_date, 1, 7) AS month FROM dcr d
+        WHERE d.user_id = ? AND d.status = 'SUBMITTED' AND d.report_date >= ?
+          AND NOT EXISTS (SELECT 1 FROM expense_months e WHERE e.user_id = d.user_id AND e.month = substr(d.report_date, 1, 7))
+        ORDER BY month`, user.id, monthStart(oldest))).map((r) => r.month).filter((m) => canApproveMonth(m))
+    : [];
+  const ownMonth = sp.own && isMonth(sp.own) && ownPending.includes(sp.own) ? sp.own : null;
+  const ownReview = ownMonth ? await computeExpenses(user.id, ownMonth) : null;
+
+  // Sales manager (DSM to ZSM): months of the team members they approve, with submitted DCRs, not yet approved, that can be approved now.
+  const subIds = isManager && filesDcr(user) ? await subordinateIds(user.id) : [];
+  const subs = subIds.length
     ? (await all<{ id: number; name: string; designation: string | null; is_admin: number }>(
         `SELECT id, name, designation, is_admin FROM users WHERE id IN (${inList(subIds.length)}) AND active = 1 ORDER BY name`, ...subIds)).filter(filesDcr)
     : [];
+  const approvers = await Promise.all(subs.map((t) => salesApprover(t.id)));
+  const team = subs.filter((_, i) => approvers[i] === user.id);
   const teamIds = team.map((t) => t.id);
   const teamName = new Map(team.map((t) => [t.id, t.name]));
   const [toApprove, teamApproved] = teamIds.length
@@ -69,6 +82,26 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       {filesDcr(user) && (
         <section>
           <h2>My expenses</h2>
+          {ownPending.length > 0 && (
+            <div className="table-wrap" style={{ marginBottom: 16 }}>
+              <table>
+                <thead><tr><th>Month to submit</th><th></th></tr></thead>
+                <tbody>{ownPending.map((m) => {
+                  const on = ownMonth === m;
+                  return (
+                    <tr key={m}><td>{fmtMonth(m)}</td>
+                      <td><Link className={`wp-button sm${on ? ' ghost' : ''}`} href={on ? '/expenses' : `/expenses?own=${m}`} scroll={false}>{on ? 'CLOSE' : 'REVIEW'}</Link></td></tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          )}
+          {ownReview && ownMonth && (
+            <div className="wp-card" style={{ marginBottom: 16 }}>
+              <h3 style={{ marginTop: 0 }}>{fmtMonth(ownMonth)}</h3>
+              <ExpenseReview key={ownMonth} userId={user.id} month={ownMonth} days={ownReview.days} pendingKm={ownReview.pendingKm} own />
+            </div>
+          )}
           {mine.length === 0 ? <div className="wp-card empty">No approved expenses yet.</div>
             : mine.map((m) => <MonthDetails key={m.id} m={m} days={mineDays.get(m.id) ?? []} />)}
         </section>

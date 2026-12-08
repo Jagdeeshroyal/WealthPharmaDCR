@@ -4,9 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createSession, destroySession, endOtherSessions, requireAdmin, requireSession, requireManager, requireTerritoryManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
-import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, PAYSLIP_MAX_BYTES, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
+import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, LEAVE_QUOTA, PAYSLIP_MAX_BYTES, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
-import { all, batch, first, getUser, inList, isSubordinate, jointDesignations, jointManagers, run, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
+import { all, batch, first, getUser, inList, isSubordinate, jointDesignations, jointManagers, run, salesApprover, selfApproves, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
 import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorInput } from '@/lib/doctorRules';
 import { addDays, daysBetween, fmtDate, hourNow, isSunday, isYmd, nowStamp, ymd } from '@/lib/dates';
 import { appUrl, sendMail } from '@/lib/mail';
@@ -215,8 +215,8 @@ export async function submitDcr(input: DcrInput): Promise<Result> {
 
   const travel = await travelFor(townIds, subIds, input.claimedKm, user.base_town_id);
   if (!travel.ok) return fail(travel.error);
-  // ZSM is the top DCR level: their km for a new route is approved on submit and saved as the route.
-  const selfApproved = travel.status === 'PENDING' && selfApprovesKm(user);
+  // With no sales manager above (e.g. DSM today, ZSM), km for a new route is approved on submit and saved as the route.
+  const selfApproved = travel.status === 'PENDING' && (await selfApproves(user));
   if (selfApproved) travel.status = 'APPROVED';
 
   // Joint work isn't offered when reviewing a draft or correcting an unlocked DCR.
@@ -910,10 +910,14 @@ export async function deleteHoliday(id: number): Promise<Result> {
 
 const MAX_DAY_AMOUNT = 100000;
 
-/** Approve an employee's month of expenses, with the amounts the manager may have changed per day. */
+/**
+ * Approve an employee's month of expenses, with the amounts the manager may have changed per day. The approver is the
+ * employee's nearest sales manager (DSM to ZSM); with none above them, employees submit their own month at the calculated amounts.
+ */
 export async function approveExpenses(userId: number, month: string, amounts: { date: string; da: number; travel: number }[], noteInput: string): Promise<Result> {
-  const me = await requireManager();
-  if (!(await isSubordinate(me.id, userId))) return fail('Not your team member.');
+  const me = await requireUser();
+  const own = userId === me.id;
+  if (own ? !(await selfApproves(me)) : (await salesApprover(userId)) !== me.id) return fail(own ? 'Your manager approves your expenses.' : 'Not your team member.');
   if (!isMonth(month) || !visibleMonths().includes(month)) return fail('Select a month from the last 3 months or the current one.');
   if (!canApproveMonth(month)) return fail(`${fmtMonth(month)} can be approved from its last day.`);
   if (await first('SELECT 1 FROM expense_months WHERE user_id = ? AND month = ?', userId, month)) return fail('This month is already approved.');
@@ -925,6 +929,7 @@ export async function approveExpenses(userId: number, month: string, amounts: { 
   for (const d of days) {
     const a = byDate.get(d.report_date);
     if (!a || !ok(a.da) || !ok(a.travel)) return fail(`Enter valid amounts (0–${MAX_DAY_AMOUNT}) for ${fmtDate(d.report_date)}. The DCRs may have changed: reload the page.`);
+    if (own) continue;
     d.da = roundRs(a.da);
     d.travel = roundRs(a.travel);
   }
@@ -936,15 +941,15 @@ export async function approveExpenses(userId: number, month: string, amounts: { 
         userId, month, t.da, t.travel, t.total, note, me.id, stamp),
       ...(await Promise.all(days.map((d) => stmt(`INSERT INTO expense_days (month_id, report_date, territories, at_base, km, calc_da, calc_travel, da, travel)
         VALUES ((${monthId}), ?, ?, ?, ?, ?, ?, ?, ?)`, userId, month, d.report_date, d.territories, d.at_base, d.km, d.calc_da, d.calc_travel, d.da, d.travel)))),
-      await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', userId,
-        `${me.name} approved your expenses for ${fmtMonth(month)}: ${rupees(t.total)}. See Expenses & Payslips.`, stamp),
+      ...(own ? [] : [await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', userId,
+        `${me.name} approved your expenses for ${fmtMonth(month)}: ${rupees(t.total)}. See Expenses & Payslips.`, stamp)]),
     ]);
   } catch {
     if (await first('SELECT 1 FROM expense_months WHERE user_id = ? AND month = ?', userId, month)) return fail('This month is already approved.');
     throw new Error('Could not save the approval.');
   }
   revalidatePath('/expenses');
-  return { ok: true, message: `Expenses for ${fmtMonth(month)} approved: ${rupees(t.total)}.` };
+  return { ok: true, message: `Expenses for ${fmtMonth(month)} ${own ? 'submitted' : 'approved'}: ${rupees(t.total)}.` };
 }
 
 /** Admin uploads an employee's payslip PDF for a month (replaces an earlier upload for that month). */

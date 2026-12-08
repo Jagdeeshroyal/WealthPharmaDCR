@@ -6,8 +6,13 @@ export const REPORT_MONTHS = 3;
 /** Daily allowance (₹) for a DCR day at the base (headquarters) territory, and anywhere else. */
 export const DA_BASE = 150;
 export const DA_OUTSTATION = 165;
+/** Daily allowance (₹), base or outstation: DSM (L2), and RSM to ZSM (L3+). */
+export const DA_DSM = 250;
+export const DA_MANAGER = 400;
 /** Travel allowance (₹) per km. */
 export const KM_RATE = 3.1;
+/** Travel allowance (₹) per km for a DSM (L2). */
+export const KM_RATE_DSM = 3.25;
 /** Payslip PDFs are stored in the database, so keep them small. */
 export const PAYSLIP_MAX_BYTES = 1024 * 1024;
 export const LEAVE_TYPES = ['Casual Leave', 'Sick Leave'] as const;
@@ -41,8 +46,6 @@ export const DCR_MAX_LEVEL = 5;
 export const filesDcr = (u: Ranked) => levelOf(u) <= DCR_MAX_LEVEL;
 /** Territories, sub-territories and routes are managed from DSM (L2) up, and by any admin. */
 export const managesTerritories = (u: Ranked) => levelOf(u) >= 2 || !!u.is_admin;
-/** The top DCR level (ZSM) has no one to approve their km claims: they are approved on submit. */
-export const selfApprovesKm = (u: Ranked) => levelOf(u) >= DCR_MAX_LEVEL;
 /** Landing page after login. */
 export const homePath = (u: Ranked) => (filesDcr(u) ? '/dcr' : '/reports');
 

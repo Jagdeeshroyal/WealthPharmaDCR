@@ -1,4 +1,4 @@
-import { DA_BASE, DA_OUTSTATION, KM_RATE, REPORT_MONTHS } from './constants';
+import { DA_BASE, DA_DSM, DA_MANAGER, DA_OUTSTATION, KM_RATE, KM_RATE_DSM, REPORT_MONTHS, levelOf } from './constants';
 import { DCR_TERRITORY_NAMES, all, first } from './db';
 import { addDays, addMonths, ymd } from './dates';
 
@@ -34,10 +34,15 @@ export interface ExpenseDay {
 
 /**
  * Expenses worked out from a user's submitted DCRs in a month: DA_BASE when the day covered only the base
- * territory (its sub-territories included), DA_OUTSTATION otherwise; travel = km x KM_RATE.
+ * territory (its sub-territories included), DA_OUTSTATION otherwise. A DSM (L2) gets DA_DSM every day and KM_RATE_DSM per km;
+ * RSM and above (L3+) get DA_MANAGER every day. Travel = km x KM_RATE otherwise.
  */
 export async function computeExpenses(userId: number, month: string): Promise<{ days: ExpenseDay[]; pendingKm: number }> {
-  const user = await first<{ base_town_id: number | null }>('SELECT base_town_id FROM users WHERE id = ?', userId);
+  const user = await first<{ base_town_id: number | null; designation: string | null; is_admin: number }>(
+    'SELECT base_town_id, designation, is_admin FROM users WHERE id = ?', userId);
+  const level = user ? levelOf(user) : 0;
+  const fixedDa = level >= 3 ? DA_MANAGER : level === 2 ? DA_DSM : null;
+  const kmRate = level === 2 ? KM_RATE_DSM : KM_RATE;
   const rows = await all<{ report_date: string; town: string; town_ids: string; travel_km: number | null; km_status: string | null }>(`
     SELECT d.report_date, ${DCR_TERRITORY_NAMES} AS town, d.travel_km, d.km_status,
            COALESCE((SELECT GROUP_CONCAT(dt.town_id) FROM dcr_territories dt WHERE dt.dcr_id = d.id), d.town_id) AS town_ids
@@ -48,8 +53,8 @@ export async function computeExpenses(userId: number, month: string): Promise<{ 
     const ids = String(r.town_ids).split(',').map(Number);
     const atBase = !!user?.base_town_id && ids.every((id) => id === user.base_town_id);
     const km = r.travel_km ?? 0;
-    const da = atBase ? DA_BASE : DA_OUTSTATION;
-    const travel = roundRs(km * KM_RATE);
+    const da = fixedDa ?? (atBase ? DA_BASE : DA_OUTSTATION);
+    const travel = roundRs(km * kmRate);
     return { report_date: r.report_date, territories: r.town, at_base: atBase ? 1 : 0, km, calc_da: da, calc_travel: travel, da, travel };
   });
   return { days, pendingKm: rows.filter((r) => r.km_status === 'PENDING').length };
