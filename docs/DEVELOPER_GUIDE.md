@@ -10,7 +10,7 @@ What the app covers:
 
 - **DCR** — daily doctor visits per territory, with travel km and joint work with superiors.
 - **Reports** — last 3 months of DCRs for self and everyone below in the hierarchy.
-- **Leave** — apply, approve or reject, with Sick / Earned Leave quotas.
+- **Leave** — apply, approve or reject, with Sick / Casual Leave quotas.
 - **Holidays** — company holiday calendar kept by admins.
 - **Team** — add users, set position, manager, territories, base town; unblock, reset password, mark left.
 - **Manage** — doctors (with Excel upload/export and approval), territories and sub-territories, travel routes.
@@ -112,8 +112,8 @@ After adding a var to `wrangler.jsonc`, run `npm run cf-typegen` to refresh `clo
 | `DCR_BACKDATE_DAYS` | 7 | `lib/constants.ts` | How far back a DCR can be filed |
 | `DCR_OPEN_HOUR` | 15 | `lib/constants.ts` | Today's DCR opens at 3:00 PM business time |
 | `REPORT_MONTHS` | 3 | `lib/constants.ts` | Reports window |
-| `LEAVE_TYPES` | Casual, Sick, Earned, Unpaid, Other | `lib/constants.ts` | Leave dropdown |
-| `LEAVE_QUOTA` | Sick 6, Earned 10 per year | `lib/constants.ts` | Pro-rated for joiners; others unlimited |
+| `LEAVE_TYPES` | Casual, Sick | `lib/constants.ts` | Leave dropdown |
+| `LEAVE_QUOTA` | Sick 6, Casual 10 per year | `lib/constants.ts` | Pro-rated for joiners; others unlimited |
 | `MANDATORY_HOLIDAYS` | 10 | `lib/constants.ts` | Minimum holidays an admin must declare per year |
 | `DESIGNATIONS` | CEO … SE, levels 7–1 | `lib/constants.ts` | The hierarchy (see Org hierarchy) |
 | `DCR_MAX_LEVEL` | 5 (ZSM) | `lib/constants.ts` | Highest level that files DCRs |
@@ -267,12 +267,11 @@ Rules enforced in `submitDcr` (and mirrored in the form):
 
 ### Leave (`app/(app)/leave`, `lib/leaveBalance.ts`)
 
-- Types: Casual, Sick, Earned, Other. Sick 6 and Earned 10 days per calendar year; others unlimited.
+- Types: Casual, Sick. Sick 6 and Casual 10 days per calendar year.
 - Joiners get a pro-rated quota: months left in the year, counting the joining month if they joined on or before the 15th, rounded to half a day. Pending leave counts as used.
 - Checks: valid dates, no overlap with a non-rejected leave, not before joining date, enough balance in every year touched.
 - Apply emails the manager (CC employee). The manager approves or rejects with a note (`LeaveDecision.tsx`), which emails the employee. Managers see team requests that are pending or ended in the last 30 days.
 - Approved leave days block DCR for those dates and count as activity for compliance.
-- **Unpaid Leave** (`UNPAID_LEAVE`) is loss of pay: no quota, but `unpaidLeaveDays` tracks approved and pending days per year. Shown on the leave page, the Team table, and Reports (own badge and stat); the emails mark it as loss of pay.
 
 ### Holidays (`app/(app)/holidays`)
 

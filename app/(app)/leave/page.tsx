@@ -1,8 +1,8 @@
 import { requireUser } from '@/lib/auth';
-import { LEAVE_TYPES, UNPAID_LEAVE } from '@/lib/constants';
+import { LEAVE_TYPES } from '@/lib/constants';
 import { all, getUser, inList, subordinateIds } from '@/lib/db';
 import { addDays, daysBetween, fmtDate, ymd } from '@/lib/dates';
-import { leaveBalances, unpaidLeaveDays } from '@/lib/leaveBalance';
+import { leaveBalances } from '@/lib/leaveBalance';
 import LeaveForm from './LeaveForm';
 import LeaveDecision from './LeaveDecision';
 
@@ -16,7 +16,8 @@ export default async function LeavePage() {
   const today = ymd();
   const manager = user.manager_id ? await getUser(user.manager_id) : null;
   const year = +today.slice(0, 4);
-  const [balances, unpaid] = await Promise.all([leaveBalances(user.id, user.joining_date, year), unpaidLeaveDays(user.id, year)]);
+  const years = [year - 1, year, year + 1];
+  const balances = await Promise.all(years.map(async (y) => ({ y, bal: await leaveBalances(user.id, user.joining_date, y) })));
   const mine = await all<LeaveRow>(`${SELECT} WHERE l.user_id = ? ORDER BY l.from_date DESC LIMIT 50`, user.id);
   const teamIds = user.role === 'MANAGER' ? await subordinateIds(user.id) : [];
   const team = teamIds.length
@@ -52,19 +53,26 @@ export default async function LeavePage() {
       )}
 
       <section>
-        <h2>Leave balance {year}</h2>
-        <div className="wp-card silver grid">
-          {balances.map((b) => (
-            <div key={b.type} className="stat"><b>{b.remaining} / {b.entitled}</b><span>{b.type} left{b.used ? ` · ${b.used} used` : ''}</span></div>
-          ))}
-          <div className="stat"><b>{unpaid.approved}</b><span>{UNPAID_LEAVE} taken (loss of pay){unpaid.pending ? ` · ${unpaid.pending} pending` : ''}</span></div>
+        <h2>Leave balance</h2>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Year</th><th>Type</th><th className="num">Assigned</th><th className="num">Used</th><th className="num">Balance</th></tr></thead>
+            <tbody>
+              {balances.flatMap(({ y, bal }) => bal.map((b, i) => (
+                <tr key={`${y}-${b.type}`}>
+                  <td>{i === 0 ? <strong>{y}{y === year ? ' (current)' : ''}</strong> : ''}</td>
+                  <td>{b.type}</td><td className="num">{b.entitled}</td><td className="num">{b.used}</td><td className="num"><strong>{b.remaining}</strong></td>
+                </tr>
+              )))}
+            </tbody>
+          </table>
         </div>
-        {user.joining_date?.startsWith(String(year)) && <p className="small muted">Pro-rated from your joining date, {fmtDate(user.joining_date)}. Pending requests count as used.</p>}
+        <p className="small muted">Pending requests count as used.{user.joining_date && years.includes(+user.joining_date.slice(0, 4)) ? ` ${user.joining_date.slice(0, 4)} is pro-rated from your joining date, ${fmtDate(user.joining_date)}.` : ''}</p>
       </section>
 
       <section className="wp-card">
         <h2>Apply for leave</h2>
-        <LeaveForm today={today} types={[...LEAVE_TYPES]} unpaidType={UNPAID_LEAVE} />
+        <LeaveForm today={today} types={[...LEAVE_TYPES]} />
       </section>
 
       <section>

@@ -1,5 +1,5 @@
 import { requireUser } from '@/lib/auth';
-import { REPORT_MONTHS, UNPAID_LEAVE, designationOf } from '@/lib/constants';
+import { REPORT_MONTHS, designationOf } from '@/lib/constants';
 import { DCR_TERRITORY_NAMES, all, inList, subordinateIds } from '@/lib/db';
 import { fmtDate, isYmd, threeMonthsAgo, ymd } from '@/lib/dates';
 import { vacationDays, type VacationDay } from '@/lib/vacation';
@@ -93,7 +93,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="wp-card silver grid">
         <div className="stat"><b>{dcrs.length}</b><span>DCRs submitted</span></div>
         <div className="stat"><b>{vacation.length}</b><span>Days on vacation</span></div>
-        <div className="stat"><b>{vacation.filter((v) => v.reason === UNPAID_LEAVE).length}</b><span>Unpaid leave days</span></div>
         <div className="stat"><b>{tot.doctors}</b><span>Doctor calls</span></div>
         <div className="stat"><b>{inr(tot.confirmed)}</b><span>Confirmed sale</span></div>
         <div className="stat"><b>{Math.round(km * 10) / 10}</b><span>Travel km</span></div>
@@ -106,7 +105,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <div className="summary">
               <strong>{fmtDate(it.date)}</strong>
               {isManager && <span>{names.get(it.vac.userId)}</span>}
-              {it.vac.reason === UNPAID_LEAVE ? <span className="badge REJECTED">UNPAID LEAVE</span> : <span className="badge VACATION">ON VACATION</span>}
+              <span className="badge VACATION">ON VACATION</span>
               <span className="muted">{it.vac.reason}</span>
             </div>
           </div>

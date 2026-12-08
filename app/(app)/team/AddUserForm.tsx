@@ -53,7 +53,7 @@ export default function AddUserForm({ today, canAddAdmin, roles, managers, meId,
         </div>
         {canAddAdmin && <label className="row small" style={{ gap: 8, alignSelf: 'end' }}><input type="checkbox" checked={f.isAdmin} onChange={(e) => setF({ ...f, isAdmin: e.target.checked })} /> Admin access (holidays, password resets)</label>}
       </div>
-      <p className="small muted" style={{ margin: 0 }}>If a layer isn&apos;t hired yet, pick the next level up as the reporting manager. Sick and Earned Leave for the joining year are pro-rated from the joining date.</p>
+      <p className="small muted" style={{ margin: 0 }}>If a layer isn&apos;t hired yet, pick the next level up as the reporting manager. Sick and Casual Leave for the joining year are pro-rated from the joining date.</p>
       <div className="row">
         <button className="wp-button" disabled={pending}>{pending ? 'SAVING…' : 'ADD MEMBER'}</button>
         {error && <span className="wp-error">{error}</span>}
