@@ -57,6 +57,8 @@ const doctors = towns.flatMap((t) => specs.map((spec) => ({
 
 // 4 towns each: Ravi = Guntur area, Suresh = Krishna/Eluru, Anil = Prakasam/Nellore
 const assignments = employees.flatMap((e, i) => towns.slice(i * 4, i * 4 + 4).map((t) => [e.id, t.id]));
+// Base (headquarters) = each employee's first assigned town.
+const baseOf = (empId) => assignments.find(([u]) => u === empId)[1];
 
 // Ravi: approved leave 3 weeks ago; Suresh: pending future leave
 const leaves = [
@@ -76,7 +78,9 @@ for (const e of employees) {
     if (weekday(date) === 0 || onLeave(e.id, date) || (back !== e.lastDcr && rand() < 0.08)) continue; // Sundays, leave, occasional miss
     const town = pick(myTowns);
     const id = dcrId++;
-    dcrs.push([id, e.id, date, town, `${date} 19:${String(Math.floor(rand() * 60)).padStart(2, '0')}:00`]);
+    // Dummy travel km for reference: 0 at base, else 2 x the territory's distance (as a real submit would).
+    const km = town === baseOf(e.id) ? 0 : towns.find((t) => t.id === town).km * 2;
+    dcrs.push([id, e.id, date, town, `${date} 19:${String(Math.floor(rand() * 60)).padStart(2, '0')}:00`, 'SUBMITTED', `${town}|`, km, 'AUTO']);
     const count = 6 + Math.floor(rand() * 4);
     for (const d of shuffle(doctors.filter((x) => x.town === town)).slice(0, count)) {
       const target = 2000 + Math.round(rand() * 26) * 500;
@@ -89,7 +93,7 @@ for (const e of employees) {
 
 const out = [];
 out.push('-- Demo data generated ' + today);
-out.push('DELETE FROM dcr_entries WHERE dcr_id >= 100001;', 'DELETE FROM dcr WHERE id >= 100001;', 'DELETE FROM leaves WHERE user_id IN (101,102,103);',
+out.push('UPDATE users SET base_town_id = NULL WHERE id IN (101,102,103);', 'DELETE FROM dcr_entries WHERE dcr_id >= 100001;', 'DELETE FROM dcr WHERE id >= 100001;', 'DELETE FROM leaves WHERE user_id IN (101,102,103);',
   'DELETE FROM user_towns WHERE user_id IN (101,102,103);', 'DELETE FROM sessions WHERE user_id IN (101,102,103);', 'DELETE FROM doctors WHERE id >= 10001;', 'DELETE FROM doctor_uploads WHERE created_by IN (101,102,103);',
   'DELETE FROM towns WHERE id BETWEEN 1001 AND 1012;', 'DELETE FROM users WHERE id IN (101,102,103);', 'DELETE FROM holidays WHERE id >= 5001;');
 
@@ -104,8 +108,9 @@ out.push(`INSERT INTO doctors (id, name, specialization, medical_shop_name, medi
 // Two doctors waiting for the manager's approval
 out.push(`INSERT INTO doctors (id, name, specialization, medical_shop_name, medical_shop_number, mobile, address, players, support_value, visits, town_id, status, created_by) VALUES\n${values([[10901, 'Pavan Teja', 'Nephrologist', 'Balaji Medicals', '9848012345', '9849011122', '12-4, Main Road, Guntur 522001', 'Cipla, Lupin', 15000, 2, 1001, 'PENDING', 101], [10902, 'Rekha Sarma', 'Ophthalmologist', 'Durga Medicals', null, '9866033344', '7-21, Station Road, Vijayawada 520001', 'Sun Pharma', null, 1, 1005, 'PENDING', 102]])};`);
 out.push(`INSERT INTO user_towns (user_id, town_id) VALUES\n${values(assignments)};`);
+for (const e of employees) out.push(`UPDATE users SET base_town_id = ${baseOf(e.id)} WHERE id = ${e.id};`);
 out.push(`INSERT INTO leaves (user_id, from_date, to_date, leave_type, reason, status, decided_by, decision_note) VALUES\n${leaves.map((l) => `(${l.slice(0, 6).map(q).join(', ')}, ${l[5] === 'PENDING' ? 'NULL' : ADMIN}, ${q(l[6])})`).join(',\n')};`);
-for (let i = 0; i < dcrs.length; i += 200) out.push(`INSERT INTO dcr (id, user_id, report_date, town_id, submitted_at) VALUES\n${values(dcrs.slice(i, i + 200))};`);
+for (let i = 0; i < dcrs.length; i += 200) out.push(`INSERT INTO dcr (id, user_id, report_date, town_id, submitted_at, status, route_key, travel_km, km_status) VALUES\n${values(dcrs.slice(i, i + 200))};`);
 for (let i = 0; i < entries.length; i += 200) out.push(`INSERT INTO dcr_entries (dcr_id, doctor_id, targeted_sale, confirmed_sale, reason) VALUES\n${values(entries.slice(i, i + 200))};`);
 
 // Demo holiday calendar (10 mandatory) for this year and next.

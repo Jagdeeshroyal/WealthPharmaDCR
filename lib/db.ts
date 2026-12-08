@@ -27,7 +27,7 @@ export interface User {
   must_change_password: number;
 }
 
-type Param = string | number | null;
+type Param = string | number | null | ArrayBuffer;
 
 export async function env(): Promise<CloudflareEnv> {
   return (await getCloudflareContext({ async: true })).env;

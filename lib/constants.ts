@@ -3,6 +3,13 @@ export const DCR_BACKDATE_DAYS = 7;
 /** Today's DCR opens at this hour (24h, business time zone); before it, today can't be filed. */
 export const DCR_OPEN_HOUR = 15;
 export const REPORT_MONTHS = 3;
+/** Daily allowance (₹) for a DCR day at the base (headquarters) territory, and anywhere else. */
+export const DA_BASE = 150;
+export const DA_OUTSTATION = 165;
+/** Travel allowance (₹) per km. */
+export const KM_RATE = 3.1;
+/** Payslip PDFs are stored in the database, so keep them small. */
+export const PAYSLIP_MAX_BYTES = 1024 * 1024;
 export const LEAVE_TYPES = ['Casual Leave', 'Sick Leave'] as const;
 /** Yearly quota (calendar year). Joiners get it pro-rated; unused days lapse. */
 export const LEAVE_QUOTA: Record<string, number> = { 'Sick Leave': 6, 'Casual Leave': 10 };

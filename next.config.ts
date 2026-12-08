@@ -3,6 +3,8 @@ import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare';
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: __dirname,
+  // Payslip PDF uploads go through a Server Action (default limit 1 MB).
+  experimental: { serverActions: { bodySizeLimit: '2mb' } },
 };
 
 export default nextConfig;

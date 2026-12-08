@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createSession, destroySession, endOtherSessions, requireAdmin, requireSession, requireManager, requireTerritoryManager, requireUser } from '@/lib/auth';
 import { evaluateUser } from '@/lib/compliance';
-import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
+import { DCR_BACKDATE_DAYS, DCR_OPEN_HOUR, filesDcr, selfApprovesKm, LEAVE_QUOTA, PAYSLIP_MAX_BYTES, LEAVE_TYPES, MIN_DOCTORS, designationOf, levelOf } from '@/lib/constants';
 import { daysInYear, leaveBalances, yearsOf } from '@/lib/leaveBalance';
 import { all, batch, first, getUser, inList, isSubordinate, jointDesignations, jointManagers, run, stmt, subordinateIds, townsForUser, type Role, type User } from '@/lib/db';
 import { checkDoctor, doctorKey, MAX_UPLOAD_ROWS, type CleanDoctor, type DoctorInput } from '@/lib/doctorRules';
@@ -14,6 +14,7 @@ import { vacationDays } from '@/lib/vacation';
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from '@/lib/password';
 import { routeKey, type KmStatus } from '@/lib/routes';
 import { resetTokenUser } from '@/lib/passwordReset';
+import { canApproveMonth, computeExpenses, fmtMonth, inr as rupees, isMonth, roundRs, totals, visibleMonths } from '@/lib/expenses';
 
 export type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -903,4 +904,76 @@ export async function deleteHoliday(id: number): Promise<Result> {
   await run('DELETE FROM holidays WHERE id = ?', id);
   revalidatePath('/holidays');
   return { ok: true };
+}
+
+/* ---------- Expenses & payslips ---------- */
+
+const MAX_DAY_AMOUNT = 100000;
+
+/** Approve an employee's month of expenses, with the amounts the manager may have changed per day. */
+export async function approveExpenses(userId: number, month: string, amounts: { date: string; da: number; travel: number }[], noteInput: string): Promise<Result> {
+  const me = await requireManager();
+  if (!(await isSubordinate(me.id, userId))) return fail('Not your team member.');
+  if (!isMonth(month) || !visibleMonths().includes(month)) return fail('Select a month from the last 3 months or the current one.');
+  if (!canApproveMonth(month)) return fail(`${fmtMonth(month)} can be approved from its last day.`);
+  if (await first('SELECT 1 FROM expense_months WHERE user_id = ? AND month = ?', userId, month)) return fail('This month is already approved.');
+  const { days, pendingKm } = await computeExpenses(userId, month);
+  if (pendingKm) return fail(`Approve the ${pendingKm} pending travel km claim(s) for this month on the Team page first.`);
+  if (!days.length) return fail('No DCRs were submitted in this month.');
+  const byDate = new Map((Array.isArray(amounts) ? amounts : []).map((a) => [a?.date, a]));
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= MAX_DAY_AMOUNT;
+  for (const d of days) {
+    const a = byDate.get(d.report_date);
+    if (!a || !ok(a.da) || !ok(a.travel)) return fail(`Enter valid amounts (0–${MAX_DAY_AMOUNT}) for ${fmtDate(d.report_date)}. The DCRs may have changed: reload the page.`);
+    d.da = roundRs(a.da);
+    d.travel = roundRs(a.travel);
+  }
+  const t = totals(days), stamp = nowStamp(), note = str(noteInput, 500) || null;
+  const monthId = 'SELECT id FROM expense_months WHERE user_id = ? AND month = ?';
+  try {
+    await batch([
+      await stmt('INSERT INTO expense_months (user_id, month, da_total, travel_total, total, note, approved_by, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        userId, month, t.da, t.travel, t.total, note, me.id, stamp),
+      ...(await Promise.all(days.map((d) => stmt(`INSERT INTO expense_days (month_id, report_date, territories, at_base, km, calc_da, calc_travel, da, travel)
+        VALUES ((${monthId}), ?, ?, ?, ?, ?, ?, ?, ?)`, userId, month, d.report_date, d.territories, d.at_base, d.km, d.calc_da, d.calc_travel, d.da, d.travel)))),
+      await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', userId,
+        `${me.name} approved your expenses for ${fmtMonth(month)}: ${rupees(t.total)}. See Expenses & Payslips.`, stamp),
+    ]);
+  } catch {
+    if (await first('SELECT 1 FROM expense_months WHERE user_id = ? AND month = ?', userId, month)) return fail('This month is already approved.');
+    throw new Error('Could not save the approval.');
+  }
+  revalidatePath('/expenses');
+  return { ok: true, message: `Expenses for ${fmtMonth(month)} approved: ${rupees(t.total)}.` };
+}
+
+/** Admin uploads an employee's payslip PDF for a month (replaces an earlier upload for that month). */
+export async function uploadPayslip(form: FormData): Promise<Result> {
+  const admin = await requireAdmin();
+  const userId = Number(form.get('userId')) || 0, month = String(form.get('month') ?? ''), file = form.get('file');
+  const emp = await first<{ name: string }>('SELECT name FROM users WHERE id = ? AND active = 1', userId);
+  if (!emp) return fail('Select the employee.');
+  if (!isMonth(month) || month > ymd().slice(0, 7)) return fail('Select a valid month (not in the future).');
+  if (!(file instanceof File) || !file.size) return fail('Choose the payslip PDF.');
+  if (file.size > PAYSLIP_MAX_BYTES) return fail('The PDF must be 1 MB or smaller.');
+  const bytes = await file.arrayBuffer();
+  if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') return fail('The file must be a PDF.');
+  const name = (str(file.name, 120) || 'payslip.pdf').replace(/[^\w.\- ]+/g, '_');
+  const stamp = nowStamp();
+  await batch([
+    await stmt(`INSERT INTO payslips (user_id, month, file_name, content, size, uploaded_by, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, month) DO UPDATE SET file_name = excluded.file_name, content = excluded.content, size = excluded.size,
+      uploaded_by = excluded.uploaded_by, uploaded_at = excluded.uploaded_at`, userId, month, name, bytes, bytes.byteLength, admin.id, stamp),
+    await stmt('INSERT INTO notifications (user_id, message, created_at) VALUES (?, ?, ?)', userId,
+      `Your payslip for ${fmtMonth(month)} is available under Expenses & Payslips.`, stamp),
+  ]);
+  revalidatePath('/expenses');
+  return { ok: true, message: `Payslip for ${emp.name}, ${fmtMonth(month)} uploaded.` };
+}
+
+export async function deletePayslip(id: number): Promise<Result> {
+  await requireAdmin();
+  await run('DELETE FROM payslips WHERE id = ?', Number(id) || 0);
+  revalidatePath('/expenses');
+  return { ok: true, message: 'Payslip deleted.' };
 }

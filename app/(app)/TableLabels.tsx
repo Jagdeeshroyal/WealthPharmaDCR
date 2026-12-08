@@ -2,11 +2,21 @@
 
 import { useEffect } from 'react';
 
-/** Copies each column's header text onto its cells as data-label, so tables can stack into cards on narrow screens. */
+/** React marks a node it has hydrated (or created) with a __reactFiber$ key. */
+const hydrated = (el: Element) => Object.keys(el).some((k) => k.startsWith('__reactFiber$'));
+
+let retry: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Copies each column's header text onto its cells as data-label, so tables can stack into cards on narrow screens.
+ * Rows React hasn't hydrated yet are left alone (changing them first causes a hydration mismatch) and retried shortly.
+ */
 function label() {
+  let waiting = false;
   document.querySelectorAll('.table-wrap table').forEach((table) => {
     const heads = [...table.querySelectorAll('thead th')].map((th) => (th.textContent ?? '').replace(/\*/g, '').trim());
     table.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => {
+      if (!hydrated(tr)) { waiting = true; return; }
       let col = 0;
       for (const td of Array.from(tr.children) as HTMLTableCellElement[]) {
         const l = heads[col] ?? '';
@@ -15,6 +25,8 @@ function label() {
       }
     });
   });
+  clearTimeout(retry);
+  if (waiting) retry = setTimeout(label, 100);
 }
 
 export default function TableLabels() {
@@ -27,7 +39,7 @@ export default function TableLabels() {
       requestAnimationFrame(() => { queued = false; label(); });
     });
     obs.observe(document.body, { childList: true, subtree: true });
-    return () => obs.disconnect();
+    return () => { obs.disconnect(); clearTimeout(retry); };
   }, []);
   return null;
 }

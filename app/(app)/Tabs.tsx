@@ -10,6 +10,7 @@ export default function Tabs({ isManager, dcrBlocked, showDcr }: { isManager: bo
     { href: '/reports', label: isManager ? 'Reports' : 'My Reports' },
     { href: '/leave', label: 'Leave Plan' },
     { href: '/holidays', label: 'Holidays' },
+    { href: '/expenses', label: 'Expenses & Payslips' },
     ...(isManager ? [{ href: '/team', label: 'Team' }] : []),
   ];
   return (

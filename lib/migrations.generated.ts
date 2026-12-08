@@ -185,5 +185,13 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
     "statements": [
       "UPDATE leaves SET leave_type = 'Casual Leave' WHERE leave_type = 'Earned Leave'"
     ]
+  },
+  {
+    "name": "0023_expenses_payslips.sql",
+    "statements": [
+      "CREATE TABLE expense_months (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  month TEXT NOT NULL,\n  da_total REAL NOT NULL,\n  travel_total REAL NOT NULL,\n  total REAL NOT NULL,\n  note TEXT,\n  approved_by INTEGER NOT NULL REFERENCES users(id),\n  approved_at TEXT NOT NULL,\n  UNIQUE (user_id, month)\n)",
+      "CREATE TABLE expense_days (\n  month_id INTEGER NOT NULL REFERENCES expense_months(id) ON DELETE CASCADE,\n  report_date TEXT NOT NULL,\n  territories TEXT NOT NULL,\n  at_base INTEGER NOT NULL,\n  km REAL NOT NULL,\n  calc_da REAL NOT NULL,\n  calc_travel REAL NOT NULL,\n  da REAL NOT NULL,\n  travel REAL NOT NULL,\n  PRIMARY KEY (month_id, report_date)\n)",
+      "CREATE TABLE payslips (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  user_id INTEGER NOT NULL REFERENCES users(id),\n  month TEXT NOT NULL,\n  file_name TEXT NOT NULL,\n  content BLOB NOT NULL,\n  size INTEGER NOT NULL,\n  uploaded_by INTEGER NOT NULL REFERENCES users(id),\n  uploaded_at TEXT NOT NULL,\n  UNIQUE (user_id, month)\n)"
+    ]
   }
 ];
